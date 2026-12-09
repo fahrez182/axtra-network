@@ -10,10 +10,13 @@ enum class NetKind { SONGS, ARTISTS, ALBUMS, PLAYLISTS }
 
 /** A catalog URI, `<scheme>:<id>`: the scheme names the source, the id is the source's own. */
 object NetUris {
+    @JvmStatic
     fun of(scheme: String, id: String): String = "$scheme:$id"
 
+    @JvmStatic
     fun schemeOf(uri: String): String? = uri.substringBefore(':', "").takeIf { it.isNotEmpty() }
 
+    @JvmStatic
     fun idOf(uri: String): String? = uri.substringAfter(':', "").takeIf { it.isNotEmpty() }
 }
 
@@ -24,7 +27,7 @@ object NetUris {
  *   that actually serves it may expire, so it is asked for only when the song starts ([NetworkSource.stream]).
  * @param album the release it belongs to, when the source knows it.
  */
-data class NetTrack(
+data class NetTrack @JvmOverloads constructor(
     val uri: String,
     val title: String,
     val artist: String?,
@@ -49,7 +52,7 @@ sealed interface NetResult {
  *
  * @param id what reading it again needs, the source's own; [kind] says which call reads it.
  */
-data class NetList(
+data class NetList @JvmOverloads constructor(
     val id: String,
     val title: String,
     val author: String?,
@@ -104,7 +107,7 @@ data class NetStream(
  * @param artwork a cover URL template with `{id}`, for songs kept without their own picture.
  * @param web page URL templates with `{id}`, by what they open (`playlist`, `album`, `artist`, `song`).
  */
-data class NetSourceInfo(
+data class NetSourceInfo @JvmOverloads constructor(
     val id: String,
     val label: String,
     val scheme: String,
@@ -124,7 +127,8 @@ data class NetSourceInfo(
 /**
  * One network service. The app talks to it across a process boundary ([NetworkSourceClient]); a
  * plugin implements it and serves it through [NetworkSourceProvider]. Every call may throw an
- * [java.io.IOException]: offline, refused, or the plugin gone.
+ * [java.io.IOException]: offline, refused, or the plugin gone. From Java, implement
+ * [BlockingNetworkSource] instead: these calls suspend.
  */
 interface NetworkSource {
     suspend fun search(query: String, kind: NetKind): List<NetResult>

@@ -12,6 +12,7 @@ android {
 }
 
 dependencies {
-    implementation(project(":network:contract"))
+    // Its sibling: `:contract` here, `:network:contract` inside Axtra MP.
+    implementation(project(path.substringBeforeLast(':') + ":contract"))
     implementation(libs.kotlinx.coroutines.android)
 }

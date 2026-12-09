@@ -1,6 +1,6 @@
 # Writing a network source plugin for Axtra MP
 
-> Draft, protocol 1. Everything here may still change before the SDK is published.
+> Protocol 1, SDK 1.0.0. What changes later changes by the rules under "Versions, without writing one".
 
 A plugin is an Android app that lets Axtra MP search a music service and play its songs: a music
 server you run yourself, a cloud folder, a catalogue. Axtra lists it in the **Network** tab, plays
@@ -30,10 +30,11 @@ that on for this plugin.
 
 ## Quick start
 
-1. Create an Android application module (minSdk 28). For now, add the SDK as a source
-   dependency: this repository as a Git submodule, the module `:network:contract`. A published
-   artifact will follow.
-2. Implement `NetworkSource`.
+1. Create an Android application module (minSdk 28) and add the SDK from JitPack:
+   `maven("https://jitpack.io")` among your repositories, then
+   `implementation("com.github.fahrez182:axtra-network:1.0.0")`.
+2. Implement `NetworkSource` (Kotlin, with `suspend` calls) or `BlockingNetworkSource` (Java,
+   or any code that blocks; see [In Java](#in-java)).
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.
 4. Install the APK beside Axtra MP, open **Folder musik → Jaringan**, tap your plugin, then
    **Izinkan**. Tick its box to show it as a folder.
@@ -45,6 +46,15 @@ The `sample/` module of this repository is a complete plugin in about 60 lines. 
 ```kotlin
 class MyServerProvider : NetworkSourceProvider() {
     override fun createSource(): NetworkSource = MyServerSource(context!!)
+}
+```
+
+```java
+public class MyServerProvider extends NetworkSourceProvider {
+    @Override
+    protected NetworkSource createSource() {
+        return NetworkSources.blocking(new MyServerSource(getContext()));
+    }
 }
 ```
 
@@ -72,6 +82,42 @@ class MyServerProvider : NetworkSourceProvider() {
 
 Do not declare any permission on the provider, and do not define one: Axtra finds plugins by the
 action and protects the listener by asking them.
+
+### In Java
+
+`NetworkSource`'s calls suspend, which Java cannot implement. Implement `BlockingNetworkSource`
+instead: the same calls as plain methods, each allowed to throw `IOException`, served through
+`NetworkSources.blocking(...)` as above. Blocking costs nothing: the provider answers each call
+on a binder thread that waits for the answer either way.
+
+```java
+public final class MyServerSource implements BlockingNetworkSource {
+    private final Context context;
+
+    public MyServerSource(Context context) { this.context = context; }
+
+    @Override
+    public List<NetResult> search(String query, NetKind kind) throws IOException {
+        List<NetResult> out = new ArrayList<>();
+        for (Song s : api().search(query)) {
+            out.add(new NetResult.Song(new NetTrack(
+                NetUris.of("myserver", s.id), s.title, s.artist, s.durationMs, s.coverUrl)));
+        }
+        return out;
+    }
+
+    @Override
+    public NetStream stream(String uri) throws IOException {
+        String id = NetUris.idOf(uri);
+        return new NetStream("https://music.example.com/stream/" + id, "audio/flac", 0, -1L, 3600L);
+    }
+
+    // playlist, album, artist, song, similar, link: likewise.
+}
+```
+
+The models take their optional arguments last and may leave them out (`new NetTrack(uri, title,
+artist, durationMs, thumbnail)`); `NetworkHost` and `NetUris` are called statically.
 
 ### Manifest meta-data
 
@@ -287,8 +333,8 @@ outside, it must be `https`.
 
 ## Testing
 
-- Install `:network:sample` and run Axtra's `NetworkPluginTest` to see the host's side: approval,
-  a changed publisher, refused answers, a stalled call.
+- Build and install `sample/` (`./gradlew :sample:installDebug` in this repository) beside
+  Axtra MP to see the host's side with a plugin known to work: approval, its sheet, its folder.
 - Call your provider directly; the args go in `--arg`:
 
       adb shell "content call --uri content://<your.authority> --method search --arg '{\"query\":\"x\",\"kind\":\"SONGS\"}'"

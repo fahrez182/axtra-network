@@ -23,9 +23,42 @@ reply is checked (scheme, size, https-only addresses, time limits) before the ap
 Axtra MP does not make, review or vouch for plugins. A plugin's publisher answers for the service
 it reaches and that service's terms.
 
+## Using it
+From JitPack, by tag:
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven("https://jitpack.io")
+    }
+}
+
+// your plugin's build.gradle.kts
+dependencies {
+    implementation("com.github.fahrez182:axtra-network:1.0.0")
+}
+```
+
+Kotlin or Java: a Kotlin plugin implements `NetworkSource` (suspending calls), a Java one
+`BlockingNetworkSource` (plain calls, served through `NetworkSources.blocking`). Both are
+described in `docs/plugin-guide.md`.
+
 ## Building
-For now this repository builds inside an Axtra MP checkout (as its `network/` submodule), which
-supplies the Gradle setup and version catalog.
+On its own, with JDK 17 or newer:
+
+    ./gradlew :contract:testDebugUnitTest :sample:assembleDebug
+    ./gradlew :contract:publishToMavenLocal   # VERSION=1.0.0 for a numbered local copy
+
+Inside an Axtra MP checkout it is the `network/` submodule, built as `:network:contract` and
+`:network:sample` with the app.
+
+## Releasing
+Tag a commit (`1.0.0`) and push the tag: JitPack builds `:contract` from it (`jitpack.yml`) on
+the first request for that version. Raise `NetworkWire.PROTOCOL` only when the wire changes; a
+tag alone is not a new protocol.
 
 ## Licence
 Apache License 2.0 (see `LICENSE`). A plugin may use the SDK under any licence of its own,

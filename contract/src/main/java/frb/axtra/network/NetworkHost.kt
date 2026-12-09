@@ -29,6 +29,7 @@ object NetworkHost {
         TOO_OLD,
     }
 
+    @JvmStatic
     fun status(context: Context): Status {
         val hosts = hosts(context)
         return when {
@@ -38,6 +39,7 @@ object NetworkHost {
         }
     }
 
+    @JvmStatic
     fun hosts(context: Context): List<Host> {
         val pm = context.packageManager
         return pm.queryIntentActivities(Intent(NetworkSources.ACTION_HOST), 0)
@@ -52,10 +54,12 @@ object NetworkHost {
     }
 
     /** Where to send the listener: a host that can use this plugin, else any; null when none is there. */
+    @JvmStatic
     fun preferred(context: Context): Host? =
         hosts(context).let { all -> all.firstOrNull { it.protocol >= NetworkWire.PROTOCOL } ?: all.firstOrNull() }
 
     /** Opens [host], for instance to approve the plugin there. */
+    @JvmStatic
     fun openIntent(host: Host): Intent =
         Intent(NetworkSources.ACTION_HOST).setPackage(host.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 }

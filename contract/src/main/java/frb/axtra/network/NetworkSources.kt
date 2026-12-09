@@ -246,6 +246,10 @@ class NetworkSources(context: Context) {
         const val ACTION_HOST = "frb.axtra.network.action.HOST"
         private const val META = "frb.axtra.network"
 
+        /** A source written with blocking calls (from Java, say), served as a [NetworkSource]. */
+        @JvmStatic
+        fun blocking(source: BlockingNetworkSource): NetworkSource = BlockingAdapter(source)
+
         /** Application meta-data the SDK's own manifest puts in every APK built with it. */
         const val SDK = "$META.sdk"
 

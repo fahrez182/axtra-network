@@ -1,0 +1,5 @@
+# AGP 9 needs JDK 17 or newer.
+jdk:
+  - openjdk21
+install:
+  - ./gradlew :contract:publishToMavenLocal

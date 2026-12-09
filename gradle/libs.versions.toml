@@ -1,0 +1,13 @@
+# Only what the SDK and its sample use; inside Axtra MP, Axtra's own catalog is read instead.
+[versions]
+agp = "9.5.2"
+coroutines = "1.11.0"
+junit = "4.13.2"
+
+[libraries]
+junit = { group = "junit", name = "junit", version.ref = "junit" }
+kotlinx-coroutines-android = { group = "org.jetbrains.kotlinx", name = "kotlinx-coroutines-android", version.ref = "coroutines" }
+
+[plugins]
+android-application = { id = "com.android.application", version.ref = "agp" }
+android-library = { id = "com.android.library", version.ref = "agp" }
