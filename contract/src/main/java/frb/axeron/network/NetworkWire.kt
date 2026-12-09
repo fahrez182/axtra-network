@@ -1,0 +1,135 @@
+package frb.axeron.network
+
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * The calls between the app and a plugin, as `ContentProvider.call` methods with JSON in a Bundle.
+ * JSON rather than Parcelables: the two APKs update apart, and a field one side does not know is
+ * then skipped instead of breaking the read.
+ */
+internal object NetworkWire {
+    /** Raised only for a change an older side cannot read; added fields need no new number. */
+    const val PROTOCOL = 1
+
+    const val KEY_PROTOCOL = "protocol"
+    const val KEY_ARGS = "args"
+    const val KEY_RESULT = "result"
+    const val KEY_ERROR = "error"
+
+    const val SEARCH = "search"
+    const val PLAYLIST = "playlist"
+    const val ALBUM = "album"
+    const val ARTIST = "artist"
+    const val SONG = "song"
+    const val SIMILAR = "similar"
+    const val STREAM = "stream"
+    const val LINK = "link"
+
+    /** Runs [method] on [source]; the plugin side of every call. */
+    suspend fun serve(source: NetworkSource, method: String, args: JSONObject): Any = when (method) {
+        SEARCH -> JSONArray(source.search(args.getString("query"), NetKind.valueOf(args.getString("kind"))).map(::result))
+        PLAYLIST -> list(source.playlist(args.getString("id")))
+        ALBUM -> list(source.album(args.getString("id")))
+        ARTIST -> artist(source.artist(args.getString("id")))
+        SONG -> track(source.song(args.getString("uri")))
+        SIMILAR -> JSONArray(source.similar(args.getString("uri")).map(::track))
+        STREAM -> stream(source.stream(args.getString("uri")))
+        LINK -> source.link(args.getString("text"))?.let(::link) ?: JSONObject.NULL
+        else -> throw UnsupportedOperationException("unknown call $method")
+    }
+
+    fun track(t: NetTrack) = JSONObject()
+        .put("uri", t.uri).put("title", t.title).put("artist", t.artist.orNull())
+        .put("durationMs", t.durationMs).put("thumbnail", t.thumbnail.orNull()).put("album", t.album.orNull())
+
+    fun track(o: JSONObject) = NetTrack(
+        uri = o.getString("uri"),
+        title = o.optString("title"),
+        artist = o.text("artist"),
+        durationMs = o.optLong("durationMs"),
+        thumbnail = o.text("thumbnail"),
+        album = o.text("album"),
+    )
+
+    fun tracks(a: JSONArray) = (0 until a.length()).map { track(a.getJSONObject(it)) }
+
+    fun list(l: NetList) = JSONObject()
+        .put("id", l.id).put("title", l.title).put("author", l.author.orNull()).put("kind", l.kind.name)
+        .put("tracks", JSONArray(l.tracks.map(::track)))
+
+    fun list(o: JSONObject) = NetList(
+        id = o.getString("id"),
+        title = o.optString("title"),
+        author = o.text("author"),
+        tracks = tracks(o.optJSONArray("tracks") ?: JSONArray()),
+        kind = runCatching { NetList.Kind.valueOf(o.optString("kind")) }.getOrDefault(NetList.Kind.PLAYLIST),
+    )
+
+    fun result(r: NetResult): JSONObject = when (r) {
+        is NetResult.Song -> JSONObject().put("type", "song").put("track", track(r.track))
+        is NetResult.Artist -> JSONObject().put("type", "artist").put("id", r.id).put("title", r.name).put("caption", r.caption.orNull()).put("thumbnail", r.thumbnail.orNull())
+        is NetResult.Album -> JSONObject().put("type", "album").put("id", r.id).put("title", r.title).put("caption", r.caption.orNull()).put("thumbnail", r.thumbnail.orNull())
+        is NetResult.Playlist -> JSONObject().put("type", "playlist").put("id", r.id).put("title", r.title).put("caption", r.caption.orNull()).put("thumbnail", r.thumbnail.orNull())
+    }
+
+    /** Null for a kind of hit this side does not know yet. */
+    fun result(o: JSONObject): NetResult? {
+        val id = o.optString("id")
+        val title = o.optString("title")
+        return when (o.optString("type")) {
+            "song" -> NetResult.Song(track(o.getJSONObject("track")))
+            "artist" -> NetResult.Artist(id, title, o.text("caption"), o.text("thumbnail"))
+            "album" -> NetResult.Album(id, title, o.text("caption"), o.text("thumbnail"))
+            "playlist" -> NetResult.Playlist(id, title, o.text("caption"), o.text("thumbnail"))
+            else -> null
+        }
+    }
+
+    fun artist(a: NetArtist) = JSONObject()
+        .put("id", a.id).put("name", a.name).put("thumbnail", a.thumbnail.orNull())
+        .put("songs", JSONArray(a.songs.map(::track))).put("allSongs", a.allSongs.orNull())
+        .put("albums", JSONArray(a.albums.map(::result)))
+
+    fun artist(o: JSONObject) = NetArtist(
+        id = o.getString("id"),
+        name = o.optString("name"),
+        thumbnail = o.text("thumbnail"),
+        songs = tracks(o.optJSONArray("songs") ?: JSONArray()),
+        allSongs = o.text("allSongs"),
+        albums = (o.optJSONArray("albums") ?: JSONArray()).let { a ->
+            (0 until a.length()).mapNotNull { result(a.getJSONObject(it)) as? NetResult.Album }
+        },
+    )
+
+    fun stream(s: NetStream) = JSONObject()
+        .put("uri", s.uri).put("mimeType", s.mimeType).put("bitrate", s.bitrate)
+        .put("contentLength", s.contentLength).put("expiresInSec", s.expiresInSec)
+
+    fun stream(o: JSONObject) = NetStream(
+        uri = o.getString("uri"),
+        mimeType = o.optString("mimeType"),
+        bitrate = o.optInt("bitrate"),
+        contentLength = o.optLong("contentLength", -1),
+        expiresInSec = o.optLong("expiresInSec"),
+    )
+
+    fun link(l: NetLink): JSONObject = when (l) {
+        is NetLink.Song -> JSONObject().put("type", "song").put("uri", l.uri).put("playlistId", l.playlistId.orNull())
+        is NetLink.Playlist -> JSONObject().put("type", "playlist").put("id", l.id)
+        is NetLink.Album -> JSONObject().put("type", "album").put("id", l.id)
+        is NetLink.Artist -> JSONObject().put("type", "artist").put("id", l.id)
+    }
+
+    fun link(o: JSONObject): NetLink? = when (o.optString("type")) {
+        "song" -> NetLink.Song(o.getString("uri"), o.text("playlistId"))
+        "playlist" -> NetLink.Playlist(o.getString("id"))
+        "album" -> NetLink.Album(o.getString("id"))
+        "artist" -> NetLink.Artist(o.getString("id"))
+        else -> null
+    }
+
+    private fun String?.orNull(): Any = this ?: JSONObject.NULL
+
+    fun JSONObject.text(key: String): String? = if (isNull(key)) null else optString(key).takeIf { it.isNotEmpty() }
+}

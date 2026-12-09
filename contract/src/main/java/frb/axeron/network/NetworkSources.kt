@@ -1,0 +1,221 @@
+package frb.axeron.network
+
+import android.content.BroadcastReceiver
+import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
+import android.content.pm.ProviderInfo
+import android.os.Build
+import android.util.Log
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import java.security.MessageDigest
+
+/** Whether the listener let a plugin work, as it stands now. */
+enum class NetApproval {
+    /** Approved, and still signed by the publisher that was approved (or one it rotated to). */
+    APPROVED,
+
+    /** Installed, never approved. */
+    NEW,
+
+    /** Approved once, but now signed by someone else: replaced, so asked about again. */
+    SIGNER_CHANGED,
+}
+
+/**
+ * An installed plugin as the listener judges it.
+ *
+ * @param signer SHA-256 of its signing certificate, hex: what an approval is bound to.
+ * @param approvedSigner the one approved before, when [approval] is [NetApproval.SIGNER_CHANGED].
+ * @param sharesLocalTitles whether titles of songs on the phone may be sent to it, to find
+ *   songs like them. Off until the listener turns it on.
+ */
+data class NetPlugin(
+    val info: NetSourceInfo,
+    val version: String?,
+    val signer: String,
+    val approval: NetApproval,
+    val approvedSigner: String?,
+    val sharesLocalTitles: Boolean,
+)
+
+/**
+ * The network sources on this phone: plugin APKs that answer `frb.axeron.network.action.SOURCE`.
+ *
+ * Plugins come from anyone, signed by anyone. One works only once the listener approves it, and
+ * the approval holds for the package and its signing certificate together: a package of the same
+ * name from another publisher is asked about again. Android itself refuses an update signed by
+ * another key, so the certificate changes only through an uninstall or a key rotation, which
+ * [PackageManager.hasSigningCertificate] accepts.
+ *
+ * Read from the plugins' manifests, without starting them, and read again whenever a package is
+ * added, replaced, changed or removed.
+ */
+class NetworkSources(context: Context) {
+
+    private val appContext = context.applicationContext
+    private val prefs = appContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    private val _plugins = MutableStateFlow<List<NetPlugin>>(emptyList())
+
+    /** Every plugin found, approved or not: what the Network tab lists. */
+    val plugins: StateFlow<List<NetPlugin>> = _plugins.asStateFlow()
+
+    private val _installed = MutableStateFlow<List<NetworkSourceClient>>(emptyList())
+
+    /** The approved sources, one per scheme: the only ones the app calls. */
+    val installed: StateFlow<List<NetworkSourceClient>> = _installed.asStateFlow()
+
+    init {
+        refresh()
+        val changed = object : BroadcastReceiver() {
+            override fun onReceive(context: Context, intent: Intent) = refresh()
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            // Disabled or enabled in Settings: the package stays, its provider comes and goes.
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addDataScheme("package")
+        }
+        // System broadcasts reach a non-exported receiver; nothing else needs to.
+        if (Build.VERSION.SDK_INT >= 33) appContext.registerReceiver(changed, filter, Context.RECEIVER_NOT_EXPORTED)
+        else appContext.registerReceiver(changed, filter)
+    }
+
+    /** The approved source whose songs carry [uri]'s scheme. */
+    fun forUri(uri: String): NetworkSourceClient? {
+        val scheme = NetUris.schemeOf(uri) ?: return null
+        return _installed.value.firstOrNull { it.info.scheme == scheme }
+    }
+
+    fun byId(id: String): NetworkSourceClient? = _installed.value.firstOrNull { it.info.id == id }
+
+    /** The plugin, approved or not, whose songs carry [uri]'s scheme: to name it when it is off. */
+    fun pluginFor(uri: String): NetPlugin? {
+        val scheme = NetUris.schemeOf(uri) ?: return null
+        return _plugins.value.firstOrNull { it.info.scheme == scheme && it.approval == NetApproval.APPROVED }
+            ?: _plugins.value.firstOrNull { it.info.scheme == scheme }
+    }
+
+    /** Whether titles of songs on the phone may be sent to [info]'s plugin. */
+    fun sharesLocalTitles(info: NetSourceInfo) = _plugins.value.any { it.info.packageName == info.packageName && it.approval == NetApproval.APPROVED && it.sharesLocalTitles }
+
+    /**
+     * Lets [plugin] work, bound to the certificate it is signed with now. Another approved plugin
+     * of the same scheme gives way: one scheme, one source, so a kept song has one place to play from.
+     */
+    fun approve(plugin: NetPlugin, sharesLocalTitles: Boolean) {
+        val edit = prefs.edit()
+        _plugins.value.filter { it.info.scheme == plugin.info.scheme && it.info.packageName != plugin.info.packageName }
+            .forEach { edit.remove(SIGNER + it.info.packageName) }
+        edit.putString(SIGNER + plugin.info.packageName, plugin.signer)
+            .putBoolean(TITLES + plugin.info.packageName, sharesLocalTitles)
+            .apply()
+        refresh()
+    }
+
+    /** Stops [packageName] working until approved again. */
+    fun revoke(packageName: String) {
+        prefs.edit().remove(SIGNER + packageName).remove(TITLES + packageName).apply()
+        refresh()
+    }
+
+    fun setSharesLocalTitles(packageName: String, on: Boolean) {
+        prefs.edit().putBoolean(TITLES + packageName, on).apply()
+        refresh()
+    }
+
+    private fun refresh() {
+        val pm = appContext.packageManager
+        val found = pm.queryIntentContentProviders(Intent(ACTION), PackageManager.GET_META_DATA)
+            .mapNotNull { it.providerInfo?.let { p -> read(pm, p) } }
+            .distinctBy { it.packageName }
+            .mapNotNull { judge(pm, it) }
+        _plugins.value = found
+        _installed.value = found.filter { it.approval == NetApproval.APPROVED }
+            .distinctBy { it.info.scheme }
+            .map { p -> _installed.value.firstOrNull { it.info == p.info } ?: NetworkSourceClient(appContext, p.info) }
+    }
+
+    private fun judge(pm: PackageManager, info: NetSourceInfo): NetPlugin? {
+        val pkg = info.packageName
+        val signer = signerOf(pm, pkg) ?: return null
+        val approved = prefs.getString(SIGNER + pkg, null)
+        val approval = when {
+            approved == null -> NetApproval.NEW
+            approved == signer -> NetApproval.APPROVED
+            // A rotated key keeps the old one in its history: still the publisher approved.
+            pm.hasSigningCertificate(pkg, approved.hexBytes(), PackageManager.CERT_INPUT_SHA256) -> NetApproval.APPROVED
+            else -> NetApproval.SIGNER_CHANGED
+        }
+        val version = runCatching { pm.getPackageInfo(pkg, 0).versionName }.getOrNull()
+        return NetPlugin(
+            info = info,
+            version = version,
+            signer = signer,
+            approval = approval,
+            approvedSigner = approved.takeIf { approval == NetApproval.SIGNER_CHANGED },
+            sharesLocalTitles = prefs.getBoolean(TITLES + pkg, false),
+        )
+    }
+
+    private fun signerOf(pm: PackageManager, pkg: String): String? = runCatching {
+        val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return null
+        // With rotation the history ends at the key that signs now; several signers have no history.
+        val cert = if (info.hasMultipleSigners()) info.apkContentsSigners.minByOrNull { it.toCharsString() }
+        else info.signingCertificateHistory.lastOrNull()
+        cert?.let { MessageDigest.getInstance("SHA-256").digest(it.toByteArray()).toHex() }
+    }.getOrNull()
+
+    private fun read(pm: PackageManager, p: ProviderInfo): NetSourceInfo? {
+        val meta = p.metaData ?: return null
+        val protocol = meta.getInt("$META.protocol", 0)
+        if (protocol !in 1..NetworkWire.PROTOCOL) {
+            Log.w(TAG, "${p.packageName} speaks protocol $protocol; this app reads up to ${NetworkWire.PROTOCOL}")
+            return null
+        }
+        val id = meta.getString("$META.id") ?: return null
+        val scheme = meta.getString("$META.scheme")?.takeIf { SCHEME.matches(it) && it !in RESERVED } ?: run {
+            Log.w(TAG, "${p.packageName} names no usable scheme; left out")
+            return null
+        }
+        val authority = p.authority?.substringBefore(';') ?: return null
+        return NetSourceInfo(
+            id = id,
+            label = p.loadLabel(pm).toString().take(60),
+            scheme = scheme,
+            kinds = meta.getString("$META.kinds").orEmpty().split(',')
+                .mapNotNull { k -> runCatching { NetKind.valueOf(k.trim()) }.getOrNull() },
+            // A template is filled with an id and opened: only web addresses are kept.
+            artwork = meta.getString("$META.artwork")?.takeIf { Web.picture(it.replace("{id}", "x")) != null },
+            web = WEB.mapNotNull { w -> meta.getString("$META.web.$w")?.takeIf { Web.picture(it.replace("{id}", "x")) != null }?.let { w to it } }.toMap(),
+            packageName = p.packageName,
+            authority = authority,
+        )
+    }
+
+    companion object {
+        const val ACTION = "frb.axeron.network.action.SOURCE"
+        private const val META = "frb.axeron.network"
+        private val WEB = listOf("playlist", "album", "artist", "song")
+        private const val PREFS = "network_plugins"
+        private const val SIGNER = "signer."
+        private const val TITLES = "titles."
+        private val SCHEME = Regex("[a-z][a-z0-9+.-]{1,31}")
+
+        // Schemes the app reads as its own: a plugin claiming one would take over local songs or links.
+        private val RESERVED = setOf("content", "file", "http", "https", "android.resource", "data", "javascript", "intent")
+        private const val TAG = "NetworkSources"
+
+        private fun ByteArray.toHex() = joinToString("") { "%02X".format(it) }
+        private fun String.hexBytes() = chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+
+        /** `AB:CD:…:EF`, short enough to compare by eye. */
+        fun shortSigner(hex: String) = hex.take(4).chunked(2).joinToString(":") + "…" + hex.takeLast(2)
+    }
+}

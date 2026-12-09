@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Merged into the app and into every network source plugin alike. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- No permission is defined here: plugins come from any publisher, and a second APK
+         defining the same permission under another key fails to install. Trust is the listener's
+         approval, kept by the app (NetworkSources). -->
+
+    <!-- Package visibility (Android 11+): the app finds its plugins by this action. -->
+    <queries>
+        <intent>
+            <action android:name="frb.axeron.network.action.SOURCE" />
+        </intent>
+    </queries>
+</manifest>
