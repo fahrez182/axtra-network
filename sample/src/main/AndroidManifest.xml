@@ -10,7 +10,7 @@
             android:exported="true"
             android:theme="@android:style/Theme.DeviceDefault">
             <intent-filter>
-                <action android:name="frb.axeron.network.action.SETTINGS" />
+                <action android:name="frb.axtra.network.action.SETTINGS" />
                 <category android:name="android.intent.category.DEFAULT" />
             </intent-filter>
         </activity>
@@ -23,15 +23,14 @@
             android:exported="true"
             android:label="Sample source">
             <intent-filter>
-                <action android:name="frb.axeron.network.action.SOURCE" />
+                <action android:name="frb.axtra.network.action.SOURCE" />
             </intent-filter>
-            <meta-data android:name="frb.axeron.network.protocol" android:value="1" />
-            <meta-data android:name="frb.axeron.network.id" android:value="sample" />
+            <meta-data android:name="frb.axtra.network.id" android:value="sample" />
             <!-- What every song of this source carries: keep it once songs are kept anywhere. -->
-            <meta-data android:name="frb.axeron.network.scheme" android:value="sample" />
-            <meta-data android:name="frb.axeron.network.kinds" android:value="SONGS,PLAYLISTS" />
-            <meta-data android:name="frb.axeron.network.artwork" android:value="https://example.com/cover/{id}.jpg" />
-            <meta-data android:name="frb.axeron.network.web.song" android:value="https://example.com/song/{id}" />
+            <meta-data android:name="frb.axtra.network.scheme" android:value="sample" />
+            <meta-data android:name="frb.axtra.network.kinds" android:value="SONGS,PLAYLISTS" />
+            <meta-data android:name="frb.axtra.network.artwork" android:value="https://example.com/cover/{id}.jpg" />
+            <meta-data android:name="frb.axtra.network.web.song" android:value="https://example.com/song/{id}" />
         </provider>
     </application>
 </manifest>

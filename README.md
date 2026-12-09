@@ -11,7 +11,7 @@ let the player search a service and play its songs.
 
 ## How a plugin is found and trusted
 A plugin declares an exported `ContentProvider` (a subclass of `NetworkSourceProvider`) with the
-action `frb.axeron.network.action.SOURCE` and meta-data `frb.axeron.network.{protocol,id,scheme,kinds,artwork,web.*}`.
+action `frb.axtra.network.action.SOURCE` and meta-data `frb.axtra.network.{id,scheme,kinds,artwork,web.*}` (the SDK adds `frb.axtra.network.sdk` itself).
 The app lists every such provider, but calls one only after the listener approves it; the
 approval is bound to the package and the SHA-256 of its signing certificate. A plugin signed by
 another key later is asked about again.

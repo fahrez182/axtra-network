@@ -1,4 +1,4 @@
-package frb.axeron.network
+package frb.axtra.network
 
 import android.content.ContentProvider
 import android.content.ContentValues
@@ -15,7 +15,7 @@ import org.json.JSONObject
  * the app's playback host can resolve a song with no screen and no binding to keep. Each call
  * runs on a binder thread, which may block until the network answers.
  *
- * Declared in the plugin's manifest as exported, with the `frb.axeron.network.action.SOURCE`
+ * Declared in the plugin's manifest as exported, with the `frb.axtra.network.action.SOURCE`
  * filter and the meta-data [NetworkSources] reads. Any app may call it; a plugin that wants to
  * answer only some apps says so in [admits].
  */

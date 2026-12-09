@@ -6,10 +6,21 @@
          defining the same permission under another key fails to install. Trust is the listener's
          approval, kept by the app (NetworkSources). -->
 
-    <!-- Package visibility (Android 11+): the app finds its plugins by this action. -->
+    <!-- Package visibility (Android 11+): an app finds its plugins by SOURCE, and a plugin finds
+         the apps that host plugins by HOST (NetworkHost), named by role rather than by package. -->
     <queries>
         <intent>
-            <action android:name="frb.axeron.network.action.SOURCE" />
+            <action android:name="frb.axtra.network.action.SOURCE" />
+        </intent>
+        <intent>
+            <action android:name="frb.axtra.network.action.HOST" />
         </intent>
     </queries>
+
+    <!-- The protocol of the SDK an APK is built with, written here so no plugin maker has to:
+         the app reads a plugin's, a plugin reads the app's, without starting either. It must equal
+         NetworkWire.PROTOCOL (SdkVersionTest). -->
+    <application>
+        <meta-data android:name="frb.axtra.network.sdk" android:value="1" />
+    </application>
 </manifest>

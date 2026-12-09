@@ -3,9 +3,10 @@ plugins {
 }
 
 android {
-    namespace = "frb.axeron.network.contract"
+    namespace = "frb.axtra.network.contract"
 }
 
 dependencies {
     implementation(libs.kotlinx.coroutines.android)
+    testImplementation(libs.junit)
 }

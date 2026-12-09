@@ -59,13 +59,12 @@ class MyServerProvider : NetworkSourceProvider() {
             android:exported="true"
             android:label="My Server">
             <intent-filter>
-                <action android:name="frb.axeron.network.action.SOURCE" />
+                <action android:name="frb.axtra.network.action.SOURCE" />
             </intent-filter>
-            <meta-data android:name="frb.axeron.network.protocol" android:value="1" />
-            <meta-data android:name="frb.axeron.network.id" android:value="myserver" />
-            <meta-data android:name="frb.axeron.network.scheme" android:value="myserver" />
-            <meta-data android:name="frb.axeron.network.kinds" android:value="SONGS,ALBUMS,ARTISTS,PLAYLISTS" />
-            <meta-data android:name="frb.axeron.network.artwork" android:value="https://music.example.com/cover/{id}" />
+            <meta-data android:name="frb.axtra.network.id" android:value="myserver" />
+            <meta-data android:name="frb.axtra.network.scheme" android:value="myserver" />
+            <meta-data android:name="frb.axtra.network.kinds" android:value="SONGS,ALBUMS,ARTISTS,PLAYLISTS" />
+            <meta-data android:name="frb.axtra.network.artwork" android:value="https://music.example.com/cover/{id}" />
         </provider>
     </application>
 </manifest>
@@ -80,14 +79,37 @@ Read by Axtra without starting the plugin.
 
 | Key | Required | Meaning |
 |---|---|---|
-| `frb.axeron.network.protocol` | yes | The protocol the plugin speaks. Now `1`. A plugin newer than the app is left out. |
-| `frb.axeron.network.id` | yes | A stable id for the source. |
-| `frb.axeron.network.scheme` | yes | The scheme of every song URI this plugin gives (`[a-z][a-z0-9+.-]{1,31}`). **Never change it** once songs are kept anywhere. `http`, `https`, `file`, `content`, `data`, `intent`, `javascript` and `android.resource` are refused. |
-| `frb.axeron.network.kinds` | no | What search can be narrowed to: any of `SONGS,ARTISTS,ALBUMS,PLAYLISTS`. |
-| `frb.axeron.network.artwork` | no | An `https` cover URL template with `{id}`, for kept songs that have no picture of their own. |
-| `frb.axeron.network.web.{song,album,artist,playlist}` | no | `https` page templates with `{id}`, for "open on the web". |
+| `frb.axtra.network.id` | yes | A stable id for the source. |
+| `frb.axtra.network.scheme` | yes | The scheme of every song URI this plugin gives (`[a-z][a-z0-9+.-]{1,31}`). **Never change it** once songs are kept anywhere. `http`, `https`, `file`, `content`, `data`, `intent`, `javascript` and `android.resource` are refused. |
+| `frb.axtra.network.kinds` | no | What search can be narrowed to: any of `SONGS,ARTISTS,ALBUMS,PLAYLISTS`. |
+| `frb.axtra.network.artwork` | no | An `https` cover URL template with `{id}`, for kept songs that have no picture of their own. |
+| `frb.axtra.network.web.{song,album,artist,playlist}` | no | `https` page templates with `{id}`, for "open on the web". |
 
 The provider's `android:label` is the name the listener sees (at most 60 characters are shown).
+
+### Versions, without writing one
+
+The SDK's own manifest puts `frb.axtra.network.sdk` (the protocol it speaks) in every APK built
+with it, the app's and yours. You write no version: building with a newer SDK is what makes your
+plugin need a newer app.
+
+- A plugin built for a newer protocol than the app speaks is listed as *Needs a newer Axtra MP*:
+  it cannot be approved and is never called. An approval it had is kept for when the app catches up.
+- Android cannot refuse to install an APK for another app's version, so say it on your own screens:
+  `NetworkHost.status(context)` gives `READY`, `MISSING` or `TOO_OLD`, read from the manifest of the
+  apps hosting plugins (those with an activity for `frb.axtra.network.action.HOST`).
+  `NetworkHost.openIntent(host)` opens one, for instance to approve your plugin.
+- Plugins from before this mark wrote `frb.axtra.network.protocol` on the provider by hand; the app
+  still reads it when the mark is absent.
+
+Rules the SDK keeps, so an old plugin works in a newer app:
+
+- Names never change: meta-data keys, actions, wire methods and JSON fields.
+- Additions only, optional, with a default; a meaning never changes.
+- The app ignores what it does not know, and asks a plugin only for what it declared
+  (search kinds in `kinds`, methods of its protocol).
+- The app speaks every older protocol. The protocol rises only when the app must understand
+  something new for a plugin to work.
 
 ## Your own screens
 
@@ -96,7 +118,7 @@ catalogue) stays in the plugin's own screens: Axtra draws no screen of yours. Ta
 the Network tab opens its sheet, with three doors usable before and after approval:
 
 - **Open**: an activity of yours. Axtra looks for one answering
-  `frb.axeron.network.action.SETTINGS` in your package, then for your launcher activity. With
+  `frb.axtra.network.action.SETTINGS` in your package, then for your launcher activity. With
   neither, the button is not shown.
 - **App info**: Android's page for your package.
 - **Uninstall**: Android's own prompt; the listener confirms there.
@@ -106,7 +128,7 @@ So a plugin may have its own launcher icon, or none at all and still be reachabl
 ```xml
 <activity android:name=".SettingsActivity" android:exported="true">
     <intent-filter>
-        <action android:name="frb.axeron.network.action.SETTINGS" />
+        <action android:name="frb.axtra.network.action.SETTINGS" />
         <category android:name="android.intent.category.DEFAULT" />
     </intent-filter>
 </activity>

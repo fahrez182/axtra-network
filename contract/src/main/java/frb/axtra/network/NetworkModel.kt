@@ -1,4 +1,4 @@
-package frb.axeron.network
+package frb.axtra.network
 
 /**
  * What every network source speaks, whatever the service behind it. The app holds these types and
@@ -113,6 +113,8 @@ data class NetSourceInfo(
     val web: Map<String, String>,
     val packageName: String,
     val authority: String,
+    /** The protocol the plugin was built for: the app must speak at least this one. */
+    val protocol: Int = 1,
 ) {
     fun artworkFor(uri: String): String? = artwork?.let { t -> NetUris.idOf(uri)?.let { t.replace("{id}", it) } }
 

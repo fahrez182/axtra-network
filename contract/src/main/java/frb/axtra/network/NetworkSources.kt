@@ -1,4 +1,4 @@
-package frb.axeron.network
+package frb.axtra.network
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -23,6 +23,12 @@ enum class NetApproval {
 
     /** Approved once, but now signed by someone else: replaced, so asked about again. */
     SIGNER_CHANGED,
+
+    /**
+     * Built with a newer SDK than this app speaks: never called, and not approvable until the app
+     * is updated. An approval it had stays kept, so it works again once the app catches up.
+     */
+    NEEDS_NEWER_APP,
 }
 
 /**
@@ -43,7 +49,7 @@ data class NetPlugin(
 )
 
 /**
- * The network sources on this phone: plugin APKs that answer `frb.axeron.network.action.SOURCE`.
+ * The network sources on this phone: plugin APKs that answer `frb.axtra.network.action.SOURCE`.
  *
  * Plugins come from anyone, signed by anyone. One works only once the listener approves it, and
  * the approval holds for the package and its signing certificate together: a package of the same
@@ -110,6 +116,7 @@ class NetworkSources(context: Context) {
      * of the same scheme gives way: one scheme, one source, so a kept song has one place to play from.
      */
     fun approve(plugin: NetPlugin, sharesLocalTitles: Boolean) {
+        if (plugin.approval == NetApproval.NEEDS_NEWER_APP) return
         val edit = prefs.edit()
         _plugins.value.filter { it.info.scheme == plugin.info.scheme && it.info.packageName != plugin.info.packageName }
             .forEach { edit.remove(SIGNER + it.info.packageName) }
@@ -173,6 +180,7 @@ class NetworkSources(context: Context) {
         val signer = signerOf(pm, pkg) ?: return null
         val approved = prefs.getString(SIGNER + pkg, null)
         val approval = when {
+            info.protocol > NetworkWire.PROTOCOL -> NetApproval.NEEDS_NEWER_APP
             approved == null -> NetApproval.NEW
             approved == signer -> NetApproval.APPROVED
             // A rotated key keeps the old one in its history: still the publisher approved.
@@ -200,9 +208,11 @@ class NetworkSources(context: Context) {
 
     private fun read(pm: PackageManager, p: ProviderInfo): NetSourceInfo? {
         val meta = p.metaData ?: return null
-        val protocol = meta.getInt("$META.protocol", 0)
-        if (protocol !in 1..NetworkWire.PROTOCOL) {
-            Log.w(TAG, "${p.packageName} speaks protocol $protocol; this app reads up to ${NetworkWire.PROTOCOL}")
+        val app = p.applicationInfo?.metaData
+            ?: runCatching { pm.getApplicationInfo(p.packageName, PackageManager.GET_META_DATA).metaData }.getOrNull()
+        val protocol = protocolOf(app?.getInt(SDK, 0) ?: 0, meta.getInt("$META.protocol", 0))
+        if (protocol < 1) {
+            Log.w(TAG, "${p.packageName} names no protocol; left out")
             return null
         }
         val id = meta.getString("$META.id") ?: return null
@@ -222,15 +232,28 @@ class NetworkSources(context: Context) {
             web = WEB.mapNotNull { w -> meta.getString("$META.web.$w")?.takeIf { Web.picture(it.replace("{id}", "x")) != null }?.let { w to it } }.toMap(),
             packageName = p.packageName,
             authority = authority,
+            protocol = protocol,
         )
     }
 
     companion object {
-        const val ACTION = "frb.axeron.network.action.SOURCE"
+        const val ACTION = "frb.axtra.network.action.SOURCE"
 
         /** An activity a plugin may offer for its own screens (sign-in, server address, settings). */
-        const val ACTION_SETTINGS = "frb.axeron.network.action.SETTINGS"
-        private const val META = "frb.axeron.network"
+        const val ACTION_SETTINGS = "frb.axtra.network.action.SETTINGS"
+
+        /** An activity of every app hosting plugins: how a plugin finds one, and opens it. */
+        const val ACTION_HOST = "frb.axtra.network.action.HOST"
+        private const val META = "frb.axtra.network"
+
+        /** Application meta-data the SDK's own manifest puts in every APK built with it. */
+        const val SDK = "$META.sdk"
+
+        /**
+         * The protocol a plugin needs: the SDK's own mark when it has one, else the number an older
+         * plugin wrote by hand on its provider. 0: it names none, and is no plugin.
+         */
+        fun protocolOf(sdk: Int, declared: Int): Int = if (sdk > 0) sdk else declared
         private val WEB = listOf("playlist", "album", "artist", "song")
         private const val PREFS = "network_plugins"
         private const val SIGNER = "signer."
