@@ -6,21 +6,26 @@ import android.widget.TextView
 import frb.axtra.network.NetworkHost
 
 /**
- * Where a real plugin signs in or takes its server's address: the service's own matters stay here.
- * It also says whether Axtra MP can use it, since Android installs a plugin whatever the app's version.
+ * Optional. A plugin needs no screen: the provider alone is the plugin, and without a screen
+ * Axtra MP simply shows no Open button for it. Have one where the service has matters of its own
+ * (signing in, a server's address), and to say whether Axtra MP can use the plugin, since Android
+ * installs a plugin whatever the app's version.
  */
 class SampleSettingsActivity : Activity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.sample_settings)
+    }
+
+    // On resume: Axtra MP may have been installed or updated while this screen was away.
     override fun onResume() {
         super.onResume()
-        val host = when (NetworkHost.status(this)) {
-            NetworkHost.Status.READY -> "Axtra MP is ready for this plugin."
-            NetworkHost.Status.MISSING -> "Install Axtra MP to use this plugin."
-            NetworkHost.Status.TOO_OLD -> "Update Axtra MP to use this plugin."
-        }
-        setContentView(TextView(this).apply {
-            text = "Sample source settings\n\n$host"
-            textSize = 20f
-            setPadding(48, 160, 48, 48)
-        })
+        findViewById<TextView>(R.id.host_status).setText(
+            when (NetworkHost.status(this)) {
+                NetworkHost.Status.READY -> R.string.host_ready
+                NetworkHost.Status.MISSING -> R.string.host_missing
+                NetworkHost.Status.TOO_OLD -> R.string.host_too_old
+            },
+        )
     }
 }

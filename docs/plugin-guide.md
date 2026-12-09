@@ -159,6 +159,9 @@ Rules the SDK keeps, so an old plugin works in a newer app:
 
 ## Your own screens
 
+Optional. The provider alone is the plugin: with no activity at all it is found, approved,
+searched and played the same, and Axtra shows no Open button for it.
+
 What belongs to the service (signing in, a server's address, quality, accounts, browsing its
 catalogue) stays in the plugin's own screens: Axtra draws no screen of yours. Tapping a plugin in
 the Network tab opens its sheet, with three doors usable before and after approval:
@@ -179,6 +182,9 @@ So a plugin may have its own launcher icon, or none at all and still be reachabl
     </intent-filter>
 </activity>
 ```
+
+Plain views keep a plugin small: `sample/` draws its screen from an XML layout with no Compose
+and no AppCompat, and its shrunk release APK is about 120 KB.
 
 Under the doors the sheet holds Axtra's own part: approval, the one switch Axtra keeps per plugin
 (sending titles of songs on the phone, for similar songs) and revoking.

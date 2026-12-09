@@ -1,0 +1,31 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The plugin's own screen, in plain views: no Compose, no AppCompat, so it adds almost nothing
+     to the APK. Optional, like the activity that shows it. The title is the theme's action bar,
+     which shows the app's label. -->
+<!-- The outer frame takes the system bars' insets (edge to edge from API 35), which would replace
+     a padding of its own; the inner column keeps the screen's padding. -->
+<FrameLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:fitsSystemWindows="true">
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="vertical"
+        android:padding="24dp">
+
+        <TextView
+            android:id="@+id/host_status"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:textAppearance="?android:attr/textAppearanceMedium" />
+
+        <TextView
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="24dp"
+            android:text="@string/sample_settings_note"
+            android:textAppearance="?android:attr/textAppearanceSmall" />
+    </LinearLayout>
+</FrameLayout>

@@ -9,6 +9,14 @@ android {
     defaultConfig {
         applicationId = "frb.axtra.network.sample"
     }
+    buildTypes {
+        release {
+            // Shrunk as a plugin should be: the SDK's consumer rules keep what the app calls.
+            optimization {
+                enable = true
+            }
+        }
+    }
 }
 
 dependencies {

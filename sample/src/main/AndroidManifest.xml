@@ -1,10 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <application android:allowBackup="false" android:label="Sample source">
+    <application
+        android:allowBackup="false"
+        android:icon="@mipmap/ic_sample"
+        android:label="Sample source">
 
-        <!-- Its own screen, with no launcher icon: the app that lists the plugin opens it by
-             this action. A plugin may have a launcher icon instead, or both. -->
+        <!-- Optional: its own screen, with no launcher icon. The app that lists the plugin opens
+             it by this action; a plugin may have a launcher icon instead, both, or neither. -->
         <activity
             android:name=".SampleSettingsActivity"
             android:exported="true"

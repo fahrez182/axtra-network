@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="sample_settings_note">A real plugin signs in or takes its server\'s address here. This screen is optional: without it the plugin works the same, and Axtra MP shows no Open button for it.</string>
+    <string name="host_ready">Axtra MP is ready for this plugin.</string>
+    <string name="host_missing">Install Axtra MP to use this plugin.</string>
+    <string name="host_too_old">Update Axtra MP to use this plugin.</string>
+</resources>

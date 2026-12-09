@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A plugin's icon is what Axtra MP shows for it (sheet, folder, list). Vector layers keep it to a
+     few hundred bytes; a plugin without one is drawn with Axtra's generic tile. -->
+<adaptive-icon xmlns:android="http://schemas.android.com/apk/res/android">
+    <background android:drawable="@color/sample_icon_background" />
+    <foreground android:drawable="@drawable/ic_sample_foreground" />
+    <monochrome android:drawable="@drawable/ic_sample_foreground" />
+</adaptive-icon>
