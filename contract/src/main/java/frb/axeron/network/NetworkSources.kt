@@ -125,6 +125,24 @@ class NetworkSources(context: Context) {
         refresh()
     }
 
+    /**
+     * Where [plugin]'s own screens start, approved or not: the activity it offers for
+     * [ACTION_SETTINGS] (one a plugin without a launcher icon can still have), else its launcher.
+     * Null when it has neither: then only its app info is there to open.
+     */
+    fun openIntent(plugin: NetPlugin): Intent? {
+        val pm = appContext.packageManager
+        val pkg = plugin.info.packageName
+        val own = Intent(ACTION_SETTINGS).setPackage(pkg)
+        val intent = if (pm.resolveActivity(own, 0) != null) own else pm.getLaunchIntentForPackage(pkg) ?: return null
+        return intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+
+    /** Android's own page for [plugin]: storage, permissions, uninstall. */
+    fun infoIntent(plugin: NetPlugin): Intent =
+        Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", plugin.info.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     fun setSharesLocalTitles(packageName: String, on: Boolean) {
         prefs.edit().putBoolean(TITLES + packageName, on).apply()
         refresh()
@@ -201,6 +219,9 @@ class NetworkSources(context: Context) {
 
     companion object {
         const val ACTION = "frb.axeron.network.action.SOURCE"
+
+        /** An activity a plugin may offer for its own screens (sign-in, server address, settings). */
+        const val ACTION_SETTINGS = "frb.axeron.network.action.SETTINGS"
         private const val META = "frb.axeron.network"
         private val WEB = listOf("playlist", "album", "artist", "song")
         private const val PREFS = "network_plugins"

@@ -1,0 +1,261 @@
+# Writing a network source plugin for Axtra MP
+
+> Draft, protocol 1. Everything here may still change before the SDK is published.
+
+A plugin is a small Android app, with no screen of its own, that lets Axtra MP search a music
+service and play its songs: a music server you run yourself, a cloud folder, a catalogue. Axtra
+lists it in the **Network** tab, plays its songs in its own player (with its own audio path,
+cache and loudness matching), and keeps the songs a listener lets in beside the songs on the phone.
+
+Anyone may make one, signed with their own key, under their own package name. Axtra does not
+make, review or vouch for plugins: the publisher answers for the service it reaches and for that
+service's terms.
+
+## What a plugin can and cannot do
+
+| A plugin can | A plugin cannot |
+|---|---|
+| Answer searches, lists, artists, links and "songs like this one" | Run code inside Axtra: only data crosses (JSON through `ContentProvider.call()`) |
+| Give a URL to play a song from | Make Axtra open files on the phone (`file:`, `content:`): only `https`, and `http` on the home network, are opened |
+| Use its own network, storage, accounts and settings | See the Library, the phone's other songs or Axtra's permissions |
+| Choose its name and icon | Hide its package name or publisher: Axtra shows both when asking the listener |
+
+What it sees: what the listener searches for in it, and the songs played from it. Titles and
+artists of songs on the phone are sent to it (to find songs like them) only if the listener turns
+that on for this plugin.
+
+## Quick start
+
+1. Create an Android application module (minSdk 28). For now, add the SDK as a source
+   dependency: this repository as a Git submodule, the module `:network:contract`. A published
+   artifact will follow.
+2. Implement `NetworkSource`.
+3. Subclass `NetworkSourceProvider` and declare it in the manifest.
+4. Install the APK beside Axtra MP, open **Folder musik → Jaringan**, tap **Tinjau**, approve.
+
+The `sample/` module of this repository is a complete plugin in about 80 lines. Start from it.
+
+### The provider
+
+```kotlin
+class MyServerProvider : NetworkSourceProvider() {
+    override fun createSource(): NetworkSource = MyServerSource(context!!)
+}
+```
+
+```xml
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:label="My Server" android:icon="@mipmap/ic_launcher">
+        <provider
+            android:name=".MyServerProvider"
+            android:authorities="${applicationId}.source"
+            android:exported="true"
+            android:label="My Server">
+            <intent-filter>
+                <action android:name="frb.axeron.network.action.SOURCE" />
+            </intent-filter>
+            <meta-data android:name="frb.axeron.network.protocol" android:value="1" />
+            <meta-data android:name="frb.axeron.network.id" android:value="myserver" />
+            <meta-data android:name="frb.axeron.network.scheme" android:value="myserver" />
+            <meta-data android:name="frb.axeron.network.kinds" android:value="SONGS,ALBUMS,ARTISTS,PLAYLISTS" />
+            <meta-data android:name="frb.axeron.network.artwork" android:value="https://music.example.com/cover/{id}" />
+        </provider>
+    </application>
+</manifest>
+```
+
+Do not declare any permission on the provider, and do not define one: Axtra finds plugins by the
+action and protects the listener by asking them.
+
+### Manifest meta-data
+
+Read by Axtra without starting the plugin.
+
+| Key | Required | Meaning |
+|---|---|---|
+| `frb.axeron.network.protocol` | yes | The protocol the plugin speaks. Now `1`. A plugin newer than the app is left out. |
+| `frb.axeron.network.id` | yes | A stable id for the source. |
+| `frb.axeron.network.scheme` | yes | The scheme of every song URI this plugin gives (`[a-z][a-z0-9+.-]{1,31}`). **Never change it** once songs are kept anywhere. `http`, `https`, `file`, `content`, `data`, `intent`, `javascript` and `android.resource` are refused. |
+| `frb.axeron.network.kinds` | no | What search can be narrowed to: any of `SONGS,ARTISTS,ALBUMS,PLAYLISTS`. |
+| `frb.axeron.network.artwork` | no | An `https` cover URL template with `{id}`, for kept songs that have no picture of their own. |
+| `frb.axeron.network.web.{song,album,artist,playlist}` | no | `https` page templates with `{id}`, for "open on the web". |
+
+The provider's `android:label` is the name the listener sees (at most 60 characters are shown).
+
+## Your own screens
+
+What belongs to the service (signing in, a server's address, quality, accounts) stays in the
+plugin's own screens: Axtra draws search and lists the same for every source, and nothing else.
+Axtra offers two doors to every plugin, before and after approval:
+
+- **Open <plugin>**: an activity of yours. Axtra looks for one answering
+  `frb.axeron.network.action.SETTINGS` in your package, then for your launcher activity.
+- **App info**: Android's page for your package (storage, permissions, uninstall).
+
+So a plugin may have its own launcher icon, or none at all and still be reachable:
+
+```xml
+<activity android:name=".SettingsActivity" android:exported="true">
+    <intent-filter>
+        <action android:name="frb.axeron.network.action.SETTINGS" />
+        <category android:name="android.intent.category.DEFAULT" />
+    </intent-filter>
+</activity>
+```
+
+Until it is set up, answer calls with an error that says what is missing (`"Sign in first in
+My Server"`): the listener reads it as the reason the source could not be reached.
+
+## The contract
+
+Every call may throw; whatever is thrown reaches Axtra as an error the listener sees as
+"could not be reached". Calls run on binder threads and may block on the network.
+
+### Song URIs
+
+A song is named by `<scheme>:<id>`, where the id is yours (a database id, a file id, a path).
+Axtra stores the URI in the Library and asks for a playable URL only when the song starts, so the
+URI must stay valid for as long as the song exists on your side. Songs with another scheme are
+dropped.
+
+### Calls
+
+| Call | Answer | Notes |
+|---|---|---|
+| `search(query, kind)` | `List<NetResult>` | Songs can be let in as they are; artists, albums and playlists open into songs first. |
+| `playlist(id)`, `album(id)` | `NetList` | Read again when the listener updates a list they follow: keep the id stable. |
+| `artist(id)` | `NetArtist` | Top songs, albums, and `allSongs`: a playlist id of all their songs, if you have one. |
+| `song(uri)` | `NetTrack` | One song's details. |
+| `similar(uri)` | `List<NetTrack>` | Songs like this one, itself left out. An empty list is fine. |
+| `stream(uri)` | `NetStream` | Where the bytes are now. See below. |
+| `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. |
+
+### Streams
+
+`NetStream.uri` must be:
+
+- `https://…`, or `http://…` to a server on the home network (`10.x`, `172.16–31.x`, `192.168.x`,
+  `*.local`, `*.lan`, `*.home.arpa`). Anything else is refused.
+- readable by a plain HTTP client **with byte ranges** (`Range:` → `206`): Axtra seeks and caches
+  by range.
+- valid for `expiresInSec`; Axtra asks again after it (at most once an hour otherwise).
+
+Put any token the server needs in the URL itself (Axtra sends no headers of yours). The
+`mimeType` is a hint (`audio/flac`, `audio/mpeg`, `audio/mp4`, …); Axtra reads the container.
+
+A song heard through is kept in Axtra's cache and plays again without asking you.
+
+### Pictures
+
+`thumbnail` and artwork must be `https`; anything else is dropped and the song shows without one.
+
+## Limits Axtra enforces
+
+| | Limit |
+|---|---|
+| `link`, `song`, `stream` | 15 s to answer |
+| `search`, lists, artists, `similar` | 30 s to answer |
+| Calls waiting at once, per plugin | 4; more are refused until one answers |
+| Rows per answer | 200 (a list: 5000 songs) |
+| Text fields | 500 characters |
+| One reply | under ~1 MB (Android's binder limit) |
+
+A call over its time is given up: the listener sees the source as unreachable. Your thread keeps
+running until it ends, so let blocking calls time out on your side too.
+
+## Approval and your signing key
+
+When the listener approves a plugin, Axtra keeps its package name **and the SHA-256 of its
+signing certificate**. Consequences:
+
+- Keep your key. An APK of the same package signed by another key (after an uninstall) is turned
+  off and the listener is asked again, shown both fingerprints.
+- Rotating your key with APK Signature Scheme v3 keeps the approval: Axtra accepts any
+  certificate in the rotation history.
+- Two plugins may not serve one scheme: approving one takes over the other's songs.
+
+### Answering only some apps (optional)
+
+Your provider is exported, so any app may call it. To answer only Axtra MP, override `admits`:
+
+```kotlin
+override fun admits(callingPackage: String?): Boolean {
+    val pm = context?.packageManager ?: return false
+    return callingPackage == "frb.axeron.musicplayer" &&
+        pm.hasSigningCertificate(callingPackage, AXTRA_CERT_SHA256, PackageManager.CERT_INPUT_SHA256)
+}
+```
+
+`callingPackage` is checked by Android against the caller's uid; it cannot be forged.
+
+## Example: your own music server
+
+A sketch for a server that speaks the Subsonic API (Navidrome, Airsonic, …). The plugin keeps
+the server address and credentials in its own settings, set up in an activity of its own.
+
+```kotlin
+class SubsonicSource(private val server: Server) : NetworkSource {
+
+    override suspend fun search(query: String, kind: NetKind): List<NetResult> {
+        val r = server.get("search3", "query" to query, "songCount" to "50")
+        return when (kind) {
+            NetKind.SONGS -> r.songs.map { NetResult.Song(it.toTrack()) }
+            NetKind.ALBUMS -> r.albums.map { NetResult.Album(it.id, it.name, it.artist, server.coverUrl(it.coverArt)) }
+            NetKind.ARTISTS -> r.artists.map { NetResult.Artist(it.id, it.name, null, null) }
+            NetKind.PLAYLISTS -> emptyList()
+        }
+    }
+
+    override suspend fun album(id: String) = server.get("getAlbum", "id" to id).album.let { a ->
+        NetList(a.id, a.name, a.artist, a.songs.map { it.toTrack() }, NetList.Kind.ALBUM)
+    }
+
+    override suspend fun stream(uri: String) = NetStream(
+        // The token travels in the URL: Axtra reads it with a plain HTTP client.
+        uri = server.signedUrl("stream", "id" to NetUris.idOf(uri)!!, "format" to "raw"),
+        mimeType = "audio/flac", bitrate = 0, contentLength = -1, expiresInSec = 3600,
+    )
+
+    private fun Song.toTrack() = NetTrack(NetUris.of("subsonic", id), title, artist, duration * 1000L, server.coverUrl(coverArt), album)
+
+    // playlist, artist, song, similar ("getSimilarSongs2"), link: likewise.
+}
+```
+
+On the home network the server may answer plain `http` on a private address; reached from
+outside, it must be `https`.
+
+## Testing
+
+- Install `:network:sample` and run Axtra's `NetworkPluginTest` to see the host's side: approval,
+  a changed publisher, refused answers, a stalled call.
+- Call your provider directly; the args go in `--arg`:
+
+      adb shell "content call --uri content://<your.authority> --method search --arg '{\"query\":\"x\",\"kind\":\"SONGS\"}'"
+
+  The answer is `result` = `{"v": …}` or `error` = text.
+
+## Wire format (protocol 1)
+
+Each call is `ContentProvider.call(method, null, extras)` with `extras["args"]` a JSON object.
+The reply Bundle holds `protocol` (int) and either `result` (a JSON object `{"v": <answer>}`) or
+`error` (text). `NetworkSourceProvider` does this for you; it is described for completeness.
+
+| Method | `args` | `v` |
+|---|---|---|
+| `search` | `{query, kind}` | `[result]` |
+| `playlist`, `album`, `artist` | `{id}` | `list`, `list`, `artist` |
+| `song`, `similar`, `stream` | `{uri}` | `track`, `[track]`, `stream` |
+| `link` | `{text}` | `link` or `null` |
+
+- `track`: `{uri, title, artist?, durationMs, thumbnail?, album?}`
+- `result`: `{type: "song", track}` or `{type: "artist"|"album"|"playlist", id, title, caption?, thumbnail?}`
+- `list`: `{id, title, author?, kind: "PLAYLIST"|"ALBUM", tracks: [track]}`
+- `artist`: `{id, name, thumbnail?, songs: [track], allSongs?, albums: [result]}`
+- `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec}`
+- `link`: `{type: "song", uri, playlistId?}` or `{type: "playlist"|"album"|"artist", id}`
+
+Unknown fields are ignored and unknown result types are skipped, so later protocols can add to
+them without breaking older apps.

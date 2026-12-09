@@ -40,7 +40,9 @@ abstract class NetworkSourceProvider : ContentProvider() {
             out.putString(NetworkWire.KEY_ERROR, "This source does not answer $callingPackage")
             return out
         }
-        val args = extras?.getString(NetworkWire.KEY_ARGS)?.let(::JSONObject) ?: JSONObject()
+        // The app sends args in the extras; [arg] takes them too, so `adb shell content call --arg`
+        // can drive a plugin by hand (the shell cannot pass JSON as an extra).
+        val args = (extras?.getString(NetworkWire.KEY_ARGS) ?: arg)?.let(::JSONObject) ?: JSONObject()
         try {
             val result = runBlocking { NetworkWire.serve(source, method, args) }
             out.putString(NetworkWire.KEY_RESULT, JSONObject().put("v", result).toString())

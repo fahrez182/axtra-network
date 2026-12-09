@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application android:allowBackup="false" android:label="Sample source">
+
+        <!-- Its own screen, with no launcher icon: the app that lists the plugin opens it by
+             this action. A plugin may have a launcher icon instead, or both. -->
+        <activity
+            android:name=".SampleSettingsActivity"
+            android:exported="true"
+            android:theme="@android:style/Theme.DeviceDefault">
+            <intent-filter>
+                <action android:name="frb.axeron.network.action.SETTINGS" />
+                <category android:name="android.intent.category.DEFAULT" />
+            </intent-filter>
+        </activity>
+
+        <!-- Exported with no permission: any app may call it. The app that lists it asks its
+             listener before it does. -->
+        <provider
+            android:name=".SampleSourceProvider"
+            android:authorities="${applicationId}.source"
+            android:exported="true"
+            android:label="Sample source">
+            <intent-filter>
+                <action android:name="frb.axeron.network.action.SOURCE" />
+            </intent-filter>
+            <meta-data android:name="frb.axeron.network.protocol" android:value="1" />
+            <meta-data android:name="frb.axeron.network.id" android:value="sample" />
+            <!-- What every song of this source carries: keep it once songs are kept anywhere. -->
+            <meta-data android:name="frb.axeron.network.scheme" android:value="sample" />
+            <meta-data android:name="frb.axeron.network.kinds" android:value="SONGS,PLAYLISTS" />
+            <meta-data android:name="frb.axeron.network.artwork" android:value="https://example.com/cover/{id}.jpg" />
+            <meta-data android:name="frb.axeron.network.web.song" android:value="https://example.com/song/{id}" />
+        </provider>
+    </application>
+</manifest>
