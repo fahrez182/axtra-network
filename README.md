@@ -42,6 +42,9 @@ dependencies {
 }
 ```
 
+Needs minSdk 28 and compileSdk 30 or newer; Java 11 bytecode. Kotlin plugins need Kotlin 2.1 or
+newer (the SDK is built with 2.2).
+
 Kotlin or Java: a Kotlin plugin implements `NetworkSource` (suspending calls), a Java one
 `BlockingNetworkSource` (plain calls, served through `NetworkSources.blocking`). Both are
 described in `docs/plugin-guide.md`.

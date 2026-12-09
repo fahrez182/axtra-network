@@ -8,6 +8,9 @@ android {
 
     defaultConfig {
         consumerProguardFiles("consumer-rules.pro")
+        // Left alone, AGP asks every plugin to compile against this SDK's own compileSdk. The API
+        // needs only 28; 30 is for the manifest's <queries>, which older compileSdks cannot merge.
+        aarMetadata { minCompileSdk = 30 }
     }
 
     publishing {
