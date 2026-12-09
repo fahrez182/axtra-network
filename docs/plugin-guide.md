@@ -32,7 +32,8 @@ that on for this plugin.
 
 1. Create an Android application module (minSdk 28) and add the SDK from JitPack:
    `maven("https://jitpack.io")` among your repositories, then
-   `implementation("com.github.fahrez182:axtra-network:1.0.0")`.
+   `implementation("com.github.fahrez182:axtra-network:1.0.0")` (in Groovy:
+   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:1.0.0'`).
 2. Implement `NetworkSource` (Kotlin, with `suspend` calls) or `BlockingNetworkSource` (Java,
    or any code that blocks; see [In Java](#in-java)).
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.

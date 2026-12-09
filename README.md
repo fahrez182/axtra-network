@@ -42,6 +42,22 @@ dependencies {
 }
 ```
 
+In Groovy (`settings.gradle`, `build.gradle`):
+
+```groovy
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven { url 'https://jitpack.io' }
+    }
+}
+
+dependencies {
+    implementation 'com.github.fahrez182:axtra-network:1.0.0'
+}
+```
+
 Needs minSdk 28 and compileSdk 30 or newer; Java 11 bytecode. Kotlin plugins need Kotlin 2.1 or
 newer (the SDK is built with 2.2).
 
