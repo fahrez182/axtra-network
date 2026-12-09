@@ -4,6 +4,10 @@ plugins {
 
 android {
     namespace = "frb.axtra.network.contract"
+
+    defaultConfig {
+        consumerProguardFiles("consumer-rules.pro")
+    }
 }
 
 dependencies {

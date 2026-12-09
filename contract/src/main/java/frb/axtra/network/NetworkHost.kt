@@ -51,6 +51,10 @@ object NetworkHost {
             }
     }
 
+    /** Where to send the listener: a host that can use this plugin, else any; null when none is there. */
+    fun preferred(context: Context): Host? =
+        hosts(context).let { all -> all.firstOrNull { it.protocol >= NetworkWire.PROTOCOL } ?: all.firstOrNull() }
+
     /** Opens [host], for instance to approve the plugin there. */
     fun openIntent(host: Host): Intent =
         Intent(NetworkSources.ACTION_HOST).setPackage(host.packageName).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

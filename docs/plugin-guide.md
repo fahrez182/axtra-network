@@ -239,6 +239,15 @@ override fun admits(callingPackage: String?): Boolean {
 
 `callingPackage` is checked by Android against the caller's uid; it cannot be forged.
 
+### Shrinking (R8)
+
+The SDK ships its own keep rules (`consumer-rules.pro`), applied to your APK as to the app's, so a
+release built with `minifyEnabled` or AGP's `optimization` needs nothing from you for the SDK: the
+search and list kinds that cross between the two APKs keep their names, and your provider and
+settings screen are kept because the manifest names them. Your own code is yours to keep: if your
+source reads its own classes reflectively (a JSON library mapping into data classes, say), that
+library's rules apply as usual.
+
 ## Example: your own music server
 
 A sketch for a server that speaks the Subsonic API (Navidrome, Airsonic, …). The plugin keeps
