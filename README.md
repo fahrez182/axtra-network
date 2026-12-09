@@ -5,6 +5,9 @@ let the player search a service and play its songs.
 
 - `contract/`: the types (`NetworkSource`, `NetTrack`, …), the wire format, the plugin's
   `NetworkSourceProvider` and the app's `NetworkSources` / `NetworkSourceClient`.
+- `sample/`: a plugin with fixed songs and no service, which also misbehaves on purpose for the
+  host's tests.
+- `docs/plugin-guide.md`: how to write a plugin.
 
 ## How a plugin is found and trusted
 A plugin declares an exported `ContentProvider` (a subclass of `NetworkSourceProvider`) with the
@@ -23,3 +26,7 @@ it reaches and that service's terms.
 ## Building
 For now this repository builds inside an Axtra MP checkout (as its `network/` submodule), which
 supplies the Gradle setup and version catalog.
+
+## Licence
+Apache License 2.0 (see `LICENSE`). A plugin may use the SDK under any licence of its own,
+closed or open.

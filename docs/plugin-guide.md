@@ -2,10 +2,14 @@
 
 > Draft, protocol 1. Everything here may still change before the SDK is published.
 
-A plugin is a small Android app, with no screen of its own, that lets Axtra MP search a music
-service and play its songs: a music server you run yourself, a cloud folder, a catalogue. Axtra
-lists it in the **Network** tab, plays its songs in its own player (with its own audio path,
-cache and loudness matching), and keeps the songs a listener lets in beside the songs on the phone.
+A plugin is an Android app that lets Axtra MP search a music service and play its songs: a music
+server you run yourself, a cloud folder, a catalogue. Axtra lists it in the **Network** tab, plays
+its songs in its own player (with its own audio path, cache and loudness matching), and keeps the
+songs a listener lets in beside the songs on the phone.
+
+The plugin's own app is its home: signing in, settings, browsing the service the way it likes.
+Inside Axtra, a source shows in three places only, drawn by Axtra the same for every source: its
+folder (with a search inside), the Library's search, and the search when adding to a playlist.
 
 Anyone may make one, signed with their own key, under their own package name. Axtra does not
 make, review or vouch for plugins: the publisher answers for the service it reaches and for that
@@ -31,9 +35,10 @@ that on for this plugin.
    artifact will follow.
 2. Implement `NetworkSource`.
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.
-4. Install the APK beside Axtra MP, open **Folder musik → Jaringan**, tap **Tinjau**, approve.
+4. Install the APK beside Axtra MP, open **Folder musik → Jaringan**, tap your plugin, then
+   **Izinkan**. Tick its box to show it as a folder.
 
-The `sample/` module of this repository is a complete plugin in about 80 lines. Start from it.
+The `sample/` module of this repository is a complete plugin in about 60 lines. Start from it.
 
 ### The provider
 
@@ -86,13 +91,15 @@ The provider's `android:label` is the name the listener sees (at most 60 charact
 
 ## Your own screens
 
-What belongs to the service (signing in, a server's address, quality, accounts) stays in the
-plugin's own screens: Axtra draws search and lists the same for every source, and nothing else.
-Axtra offers two doors to every plugin, before and after approval:
+What belongs to the service (signing in, a server's address, quality, accounts, browsing its
+catalogue) stays in the plugin's own screens: Axtra draws no screen of yours. Tapping a plugin in
+the Network tab opens its sheet, with three doors usable before and after approval:
 
-- **Open <plugin>**: an activity of yours. Axtra looks for one answering
-  `frb.axeron.network.action.SETTINGS` in your package, then for your launcher activity.
-- **App info**: Android's page for your package (storage, permissions, uninstall).
+- **Open**: an activity of yours. Axtra looks for one answering
+  `frb.axeron.network.action.SETTINGS` in your package, then for your launcher activity. With
+  neither, the button is not shown.
+- **App info**: Android's page for your package.
+- **Uninstall**: Android's own prompt; the listener confirms there.
 
 So a plugin may have its own launcher icon, or none at all and still be reachable:
 
@@ -105,8 +112,28 @@ So a plugin may have its own launcher icon, or none at all and still be reachabl
 </activity>
 ```
 
+Under the doors the sheet holds Axtra's own part: approval, the one switch Axtra keeps per plugin
+(sending titles of songs on the phone, for similar songs) and revoking.
+
 Until it is set up, answer calls with an error that says what is missing (`"Sign in first in
 My Server"`): the listener reads it as the reason the source could not be reached.
+
+## Your icon and name
+
+Axtra draws your app icon on the plugin's row, its sheet and its folder. It reads the icon **raw
+from your APK**, so the listener's theme, launcher shape or icon pack never changes it:
+
+- The icon of your launcher activity, else your application's `android:icon`.
+- An adaptive icon is drawn as its background and foreground layers, the middle 72 dp of 108,
+  in one rounded square (25% corners). Give it a `monochrome` layer too, for themed launchers.
+- A legacy icon is drawn as it is. No icon at all: Axtra shows a plain play mark.
+
+Make the mark your own. Do not borrow Axtra's horizon, or a service's logo you have no right to:
+the listener tells sources apart by it, and a borrowed one misleads.
+
+Use a package name under your own name or domain (`io.github.<you>.<plugin>`, `com.example.…`),
+never `frb.axeron.*`. Approval is bound to it: a new package name is a new plugin, asked about
+again. Songs already in the Library come back under it if it keeps the same scheme.
 
 ## The contract
 
