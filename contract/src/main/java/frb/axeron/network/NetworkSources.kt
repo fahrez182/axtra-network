@@ -143,6 +143,14 @@ class NetworkSources(context: Context) {
         Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS, android.net.Uri.fromParts("package", plugin.info.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
+    /**
+     * Android's uninstall prompt for [plugin]; the host needs `REQUEST_DELETE_PACKAGES` for it
+     * (the installer refuses callers targeting API 28+ without it).
+     */
+    fun uninstallIntent(plugin: NetPlugin): Intent =
+        Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts("package", plugin.info.packageName, null))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
     fun setSharesLocalTitles(packageName: String, on: Boolean) {
         prefs.edit().putBoolean(TITLES + packageName, on).apply()
         refresh()
