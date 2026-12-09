@@ -40,7 +40,8 @@ that on for this plugin.
 4. Install the APK beside Axtra MP, open **Folder musik → Jaringan**, tap your plugin, then
    **Izinkan**. Tick its box to show it as a folder.
 
-The `sample/` module of this repository is a complete plugin in about 60 lines. Start from it.
+The `sample/` module of this repository is a complete plugin: a provider of about 60 lines, plus an
+optional screen in plain views. Start from it.
 
 ### The provider
 

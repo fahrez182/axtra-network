@@ -6,7 +6,7 @@ let the player search a service and play its songs.
 - `contract/`: the types (`NetworkSource`, `NetTrack`, …), the wire format, the plugin's
   `NetworkSourceProvider` and the app's `NetworkSources` / `NetworkSourceClient`.
 - `sample/`: a plugin with fixed songs and no service, which also misbehaves on purpose for the
-  host's tests.
+  host's tests. Its screen is optional and in plain views; the shrunk release is about 125 KB.
 - `docs/plugin-guide.md`: how to write a plugin.
 
 ## How a plugin is found and trusted
