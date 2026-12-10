@@ -25,10 +25,13 @@ service's terms.
 | Give a URL to play a song from | Make Axtra open files on the phone (`file:`, `content:`): only `https`, and `http` on the home network, are opened |
 | Use its own network, storage, accounts and settings | See the Library, the phone's other songs or Axtra's permissions |
 | Choose its name and icon | Hide its package name or publisher: Axtra shows both when asking the listener |
+| Offer songs for Axtra's mood mix (`feed`) | Shape what Axtra shows: shelves, order and labels are Axtra's own |
+| Send songs as one file, or as HLS or DASH segments | Play locked audio: DRM, or segments behind an `EXT-X-KEY` |
 
 What it sees: what the listener searches for in it, and the songs played from it. Titles and
 artists of songs on the phone are sent to it (to find songs like them) only if the listener turns
-that on for this plugin.
+that on for this plugin. Nothing of how the listener judges songs goes back: no likes, skips or
+plays counted.
 
 ## Quick start
 
@@ -247,6 +250,16 @@ your source's name. Axtra asks you first, before any lyrics site, and waits 5 se
 of yours are shown as they are; plain ones stand in only until a timed version is found elsewhere.
 Answer `null` when you have none.
 
+### Feed
+
+`feed()` answers the songs your service would offer this listener now: its home page, flattened
+into one list. Axtra asks when the listener has too few songs of their own to start the mood mix
+from (a new Library), once while it runs, and only with "Temuan dari jaringan" on. The songs are
+candidates: Axtra measures each one itself and shows only those that suit the time of day, among
+the listener's own songs and other sources' offers, taken in turns. Your shelves, their titles,
+your order and your mood labels are not asked for, and Axtra tells you nothing back about what
+was kept. An empty list is fine; so is not writing it at all.
+
 
 ### Calls
 
@@ -259,7 +272,8 @@ Answer `null` when you have none.
 | `similar(uri)` | `List<NetTrack>` | Songs like this one, itself left out. An empty list is fine. |
 | `stream(uri)` | `NetStream` | Where the bytes are now. See below. |
 | `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. |
-| `lyrics(uri)` | `NetLyrics?` | Optional (the default answers `null`). LRC text; see below. |
+| `lyrics(uri)` | `NetLyrics?` | Optional (the default answers `null`). LRC text; see above. |
+| `feed()` | `List<NetTrack>` | Optional (the default answers none). Candidates for the mood mix; see above. |
 
 ### Streams
 
@@ -283,6 +297,24 @@ Axtra reads the container.
 ReplayGain it is `-18 - trackGainDb`. Axtra matches volume by it from the first second, until it
 has measured the song itself; values outside -70…0 are taken for a unit mistaken and ignored.
 
+`format` says how `uri` carries the song: `FILE` (the default, one file read with ranges), `HLS`
+(an `.m3u8` playlist, multivariant or not) or `DASH` (an `.mpd` manifest). Axtra plays all three,
+and names the form under the song ("AAC · 44,1 kHz · 96 kbps · HLS"). For its own readers
+(waveform, mood, loudness, a shared clip) it joins the segments into one file: the initialization
+segment, then every segment in order. So:
+
+- The song must have an end: a live playlist (no `#EXT-X-ENDLIST`, or a dynamic MPD) is never
+  joined or measured. Axtra is a player of songs, not of broadcasts.
+- Segments are fMP4 (`#EXT-X-MAP`, a DASH `SegmentTemplate` or `SegmentList`), MPEG-TS, or one file
+  (`SegmentBase`). From an HLS multivariant playlist the first audio rendition is read, else the
+  richest variant; from DASH, the richest audio representation of the one period.
+- Segments named by byte range must be served with ranges (`206`).
+- Segments are cached under the song and their path, so a song heard through plays offline even
+  though your URLs are signed and change.
+
+Locked streams are refused, with "its source locks it (DRM)": an HLS segment behind an `EXT-X-KEY`
+(AES-128 included) or with DRM, a DASH representation with `ContentProtection`. Axtra opens no lock.
+
 A song heard through is kept in Axtra's cache and plays again without asking you.
 
 ### Pictures
@@ -294,7 +326,7 @@ A song heard through is kept in Axtra's cache and plays again without asking you
 | | Limit |
 |---|---|
 | `link`, `song`, `stream` | 15 s to answer |
-| `search`, lists, artists, `similar` | 30 s to answer |
+| `search`, lists, artists, `similar`, `feed` | 30 s to answer |
 | Calls waiting at once, per plugin | 4; more are refused until one answers |
 | Rows per answer | 200 (a list: 5000 songs) |
 | Text fields | 500 characters |
@@ -400,12 +432,13 @@ The reply Bundle holds `protocol` (int) and either `result` (a JSON object `{"v"
 | `song`, `similar`, `stream` | `{uri}` | `track`, `[track]`, `stream` |
 | `link` | `{text}` | `link` or `null` |
 | `lyrics` | `{uri}` | `{text, credit?}` or `null` |
+| `feed` | `{}` | `[track]` |
 
 - `track`: `{uri, title, artist?, durationMs, thumbnail?, album?, artistId?, albumId?, year?, genre?, trackNumber?, explicit?}`
 - `result`: `{type: "song", track}` or `{type: "artist"|"album"|"playlist", id, title, caption?, thumbnail?}`
 - `list`: `{id, title, author?, kind: "PLAYLIST"|"ALBUM", tracks: [track]}`
 - `artist`: `{id, name, thumbnail?, songs: [track], allSongs?, albums: [result]}`
-- `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec, headers?: {name: value}, loudnessLufs?}`
+- `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec, headers?: {name: value}, loudnessLufs?, format?: "file" | "hls" | "dash"}`
 - `link`: `{type: "song", uri, playlistId?}` or `{type: "playlist"|"album"|"artist", id}`
 
 Unknown fields are ignored and unknown result types are skipped, so later protocols can add to

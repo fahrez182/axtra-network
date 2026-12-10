@@ -75,6 +75,10 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
             ?.let { it.copy(credit = it.credit?.take(MAX_TEXT)) }
     }
 
+    /** Throws like every call; a plugin built before the feed throws too, as for a call it does not know. */
+    override suspend fun feed(): List<NetTrack> =
+        call(NetworkWire.FEED, JSONObject(), LIST_MS) { v -> NetworkWire.tracks(v as JSONArray).take(MAX_ROWS).mapNotNull(::checked) }
+
     private fun owns(uri: String) = NetUris.schemeOf(uri) == info.scheme
 
     /** A song another source owns, or under another scheme, would play through the wrong plugin. */

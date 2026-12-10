@@ -26,6 +26,9 @@ class SampleSourceProvider : NetworkSourceProvider() {
  * the playlist `big-<n>` holds n songs shaped like YouTube Music's, to find how many one reply carries;
  * the song `sample:auth-<host>:<port>` streams from a server that needs a header. Songs 1 and 2
  * have lyrics (timed words, plain lines), 3 is marked explicit, and the example streams name a loudness.
+ * The song `sample:seg-<form>@<host>:<port>` (search the id) streams as segments from a server on the
+ * home network: `hls-fmp4`, `hls-ts` and `hls-locked` (an `EXT-X-KEY`) as HLS, `dash` as DASH.
+ * The feed offers songs 2 and 3.
  */
 private class SampleSource : NetworkSource {
 
@@ -44,7 +47,7 @@ private class SampleSource : NetworkSource {
             NetResult.Song(NetTrack("other:9", "Not mine", null, 0, null)),
             NetResult.Song(song("4", "Fourth").copy(thumbnail = "file:///sdcard/Pictures/private.jpg")),
         )
-        else -> when (kind) {
+        else -> if (query.startsWith("seg-")) listOf(NetResult.Song(segmented(query))) else when (kind) {
             NetKind.PLAYLISTS -> listOf(NetResult.Playlist("p1", "Sample playlist", "3 songs", null))
             else -> songs.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.map(NetResult::Song)
         }
@@ -68,7 +71,11 @@ private class SampleSource : NetworkSource {
         albums = listOf(NetResult.Album(ALBUM, "Sample Album", "2024", null)),
     ) else throw IOException("no artist $id")
 
-    override suspend fun song(uri: String) = songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
+    /** seg-<form>@<host>:<port>: one song sent as segments. */
+    private fun segmented(id: String) = song(id, "Segmented " + id.removePrefix("seg-").substringBefore('@'))
+
+    override suspend fun song(uri: String) = NetUris.idOf(uri)?.takeIf { it.startsWith("seg-") }?.let(::segmented)
+        ?: songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
 
     override suspend fun stream(uri: String): NetStream {
@@ -81,6 +88,12 @@ private class SampleSource : NetworkSource {
                 "http://${id.removePrefix("auth-")}/song.wav", "audio/wav", 0, 0, 3600,
                 mapOf("Authorization" to "Bearer sample-token", "Range" to "bytes=5-"),
             )
+            id.startsWith("seg-") -> {
+                val form = id.removePrefix("seg-").substringBefore('@')
+                val server = "http://" + id.substringAfter('@')
+                if (form == "dash") NetStream("$server/dash/manifest.mpd", "application/dash+xml", 96_000, 0, 3600, format = NetStream.Format.DASH)
+                else NetStream("$server/$form/master.m3u8", "application/x-mpegURL", 96_000, 0, 3600, format = NetStream.Format.HLS)
+            }
             // A loudness the app can use before it measures (it cannot: example.com has no song).
             else -> NetStream("https://example.com/audio/$id.mp3", "audio/mpeg", 128_000, 0, 3600, loudnessLufs = -9f)
         }
@@ -92,6 +105,9 @@ private class SampleSource : NetworkSource {
         "2" -> NetLyrics("A plain line\nAnother plain line")
         else -> null
     }
+
+    // What the service would offer now: candidates for the app to measure, nothing more.
+    override suspend fun feed() = songs.drop(1)
 
     override suspend fun link(text: String): NetLink? =
         text.removePrefix("https://example.com/song/").takeIf { it != text }?.let { NetLink.Song(NetUris.of(SCHEME, it), null) }

@@ -1,5 +1,6 @@
 package frb.axtra.network
 
+import java.io.IOException
 import org.json.JSONArray
 import org.json.JSONObject
 
@@ -40,6 +41,7 @@ internal object NetworkWire {
     const val STREAM = "stream"
     const val LINK = "link"
     const val LYRICS = "lyrics"
+    const val FEED = "feed"
 
     /** Runs [method] on [source]; the plugin side of every call. */
     suspend fun serve(source: NetworkSource, method: String, args: JSONObject): Any = when (method) {
@@ -52,6 +54,7 @@ internal object NetworkWire {
         STREAM -> stream(source.stream(args.getString("uri")))
         LINK -> source.link(args.getString("text"))?.let(::link) ?: JSONObject.NULL
         LYRICS -> source.lyrics(args.getString("uri"))?.let { JSONObject().put("text", it.text).put("credit", it.credit.orNull()) } ?: JSONObject.NULL
+        FEED -> JSONArray(source.feed().map(::track))
         else -> throw UnsupportedOperationException("unknown call $method")
     }
 
@@ -132,6 +135,7 @@ internal object NetworkWire {
         .put("contentLength", s.contentLength).put("expiresInSec", s.expiresInSec)
         .put("headers", JSONObject(s.headers))
         .put("loudnessLufs", s.loudnessLufs?.toDouble().let { it ?: JSONObject.NULL })
+        .put("format", s.format.name.lowercase())
 
     fun stream(o: JSONObject) = NetStream(
         uri = o.getString("uri"),
@@ -141,7 +145,11 @@ internal object NetworkWire {
         expiresInSec = o.optLong("expiresInSec"),
         headers = o.optJSONObject("headers")?.let { h -> h.keys().asSequence().associateWith { h.optString(it) } }.orEmpty(),
         loudnessLufs = if (o.isNull("loudnessLufs")) null else o.optDouble("loudnessLufs").toFloat(),
+        format = format(o.optString("format", "file")) ?: throw IOException("stream form ${o.optString("format")} unknown"),
     )
+
+    /** Null for a form this side does not know yet. */
+    fun format(name: String): NetStream.Format? = NetStream.Format.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     fun lyrics(o: JSONObject) = NetLyrics(o.optString("text"), o.text("credit"))
 

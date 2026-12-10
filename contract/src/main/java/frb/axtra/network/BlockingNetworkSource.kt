@@ -41,6 +41,10 @@ interface BlockingNetworkSource {
     /** The words of [uri], or null when the source has none (the app then looks elsewhere). */
     @Throws(IOException::class)
     fun lyrics(uri: String): NetLyrics? = null
+
+    /** Songs the service would offer this listener now, as candidates; see [NetworkSource.feed]. */
+    @Throws(IOException::class)
+    fun feed(): List<NetTrack> = emptyList()
 }
 
 /** [source] as a [NetworkSource]; off the caller's thread, should one call it from a coroutine on the main one. */
@@ -55,4 +59,5 @@ internal class BlockingAdapter(private val source: BlockingNetworkSource) : Netw
     override suspend fun stream(uri: String) = io { source.stream(uri) }
     override suspend fun link(text: String) = io { source.link(text) }
     override suspend fun lyrics(uri: String) = io { source.lyrics(uri) }
+    override suspend fun feed() = io { source.feed() }
 }

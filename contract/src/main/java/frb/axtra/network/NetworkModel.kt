@@ -111,6 +111,8 @@ sealed interface NetLink {
  * @param loudnessLufs the integrated loudness of what [uri] serves, in LUFS (EBU R 128), when the
  *   source knows it; null when not. The app matches volume by it until it has measured the song
  *   itself, so a song is matched from its first second. From ReplayGain: `-18 - trackGainDb`.
+ * @param format how [uri] carries the song: one file, or a playlist of segments. An app that
+ *   cannot play the form says so instead of failing on the bytes; Axtra plays [Format.FILE] today.
  */
 data class NetStream @JvmOverloads constructor(
     val uri: String,
@@ -120,7 +122,23 @@ data class NetStream @JvmOverloads constructor(
     val expiresInSec: Long,
     val headers: Map<String, String> = emptyMap(),
     val loudnessLufs: Float? = null,
-)
+    val format: Format = Format.FILE,
+) {
+    /**
+     * The form of a stream. Segments must be in the clear: a stream locked by DRM or by an
+     * `EXT-X-KEY` is no form any app here plays.
+     */
+    enum class Format {
+        /** One file, read with ranges. */
+        FILE,
+
+        /** An HLS playlist (`.m3u8`) of audio segments. */
+        HLS,
+
+        /** A DASH manifest (`.mpd`) of audio segments. */
+        DASH,
+    }
+}
 
 /**
  * A song's words as its source has them.
@@ -178,6 +196,14 @@ interface NetworkSource {
 
     /** The words of [uri], or null when the source has none (the app then looks elsewhere). */
     suspend fun lyrics(uri: String): NetLyrics? = null
+
+    /**
+     * Songs the service would offer this listener now (its home page, flattened), for an app with
+     * few songs of its own to start from. Candidates only: the app measures each itself and keeps
+     * those that suit, and tells the service nothing back. Shelves, order and labels are the
+     * service's and are not asked for. Empty when the source offers none.
+     */
+    suspend fun feed(): List<NetTrack> = emptyList()
 }
 
 /** Reads [list] again, by the call its kind needs. */
