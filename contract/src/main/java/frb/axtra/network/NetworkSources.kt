@@ -25,8 +25,9 @@ enum class NetApproval {
     SIGNER_CHANGED,
 
     /**
-     * Built with a newer SDK than this app speaks: never called, and not approvable until the app
-     * is updated. An approval it had stays kept, so it works again once the app catches up.
+     * Needs a newer app than this one (its `minVersionCode` is past this app's SDK version code):
+     * never called, and not approvable until the app is updated. An approval it had stays kept,
+     * so it works again once the app catches up.
      */
     NEEDS_NEWER_APP,
 }
@@ -180,7 +181,7 @@ class NetworkSources(context: Context) {
         val signer = signerOf(pm, pkg) ?: return null
         val approved = prefs.getString(SIGNER + pkg, null)
         val approval = when {
-            info.protocol > NetworkWire.PROTOCOL -> NetApproval.NEEDS_NEWER_APP
+            info.minSdkVersionCode > NetworkSdk.VERSION_CODE -> NetApproval.NEEDS_NEWER_APP
             approved == null -> NetApproval.NEW
             approved == signer -> NetApproval.APPROVED
             // A rotated key keeps the old one in its history: still the publisher approved.
@@ -210,9 +211,9 @@ class NetworkSources(context: Context) {
         val meta = p.metaData ?: return null
         val app = p.applicationInfo?.metaData
             ?: runCatching { pm.getApplicationInfo(p.packageName, PackageManager.GET_META_DATA).metaData }.getOrNull()
-        val protocol = protocolOf(app?.getInt(SDK, 0) ?: 0, meta.getInt("$META.protocol", 0))
-        if (protocol < 1) {
-            Log.w(TAG, "${p.packageName} names no protocol; left out")
+        val versionCode = versionCodeOf(app?.getInt(VERSION_CODE, 0) ?: 0, app?.getInt(SDK, 0) ?: 0, meta.getInt("$META.protocol", 0))
+        if (versionCode < 1) {
+            Log.w(TAG, "${p.packageName} names no SDK version; left out")
             return null
         }
         val id = meta.getString("$META.id") ?: return null
@@ -232,7 +233,9 @@ class NetworkSources(context: Context) {
             web = WEB.mapNotNull { w -> meta.getString("$META.web.$w")?.takeIf { Web.picture(it.replace("{id}", "x")) != null }?.let { w to it } }.toMap(),
             packageName = p.packageName,
             authority = authority,
-            protocol = protocol,
+            sdkVersionCode = versionCode,
+            sdkVersionName = app?.getString(VERSION_NAME)?.take(20) ?: if (versionCode == 1) "1.0.0" else versionCode.toString(),
+            minSdkVersionCode = meta.getInt(MIN_VERSION_CODE, 1).coerceAtLeast(1),
         )
     }
 
@@ -250,14 +253,30 @@ class NetworkSources(context: Context) {
         @JvmStatic
         fun blocking(source: BlockingNetworkSource): NetworkSource = BlockingAdapter(source)
 
-        /** Application meta-data the SDK's own manifest puts in every APK built with it. */
-        const val SDK = "$META.sdk"
+        /** Application meta-data the SDK's own manifest puts in every APK built with it: [NetworkSdk.VERSION_CODE]. */
+        const val VERSION_CODE = "$META.versionCode"
+
+        /** Beside it: [NetworkSdk.VERSION_NAME], to show people. */
+        const val VERSION_NAME = "$META.versionName"
 
         /**
-         * The protocol a plugin needs: the SDK's own mark when it has one, else the number an older
+         * What SDK 1.0.0 put there instead, and this one still does, frozen at 1: an app built with
+         * it lists only plugins that carry it.
+         */
+        const val SDK = "$META.sdk"
+
+        /** Provider meta-data a plugin may add: the SDK version code it needs of the app. */
+        const val MIN_VERSION_CODE = "$META.minVersionCode"
+
+        /**
+         * A plugin's SDK version code: the SDK's own mark, else 1.0.0's, else the number an older
          * plugin wrote by hand on its provider. 0: it names none, and is no plugin.
          */
-        fun protocolOf(sdk: Int, declared: Int): Int = if (sdk > 0) sdk else declared
+        fun versionCodeOf(versionCode: Int, sdk: Int, declared: Int): Int = when {
+            versionCode > 0 -> versionCode
+            sdk > 0 -> sdk
+            else -> declared
+        }
         private val WEB = listOf("playlist", "album", "artist", "song")
         private const val PREFS = "network_plugins"
         private const val SIGNER = "signer."

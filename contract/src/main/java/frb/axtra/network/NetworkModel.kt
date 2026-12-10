@@ -166,8 +166,12 @@ data class NetSourceInfo @JvmOverloads constructor(
     val web: Map<String, String>,
     val packageName: String,
     val authority: String,
-    /** The protocol the plugin was built for: the app must speak at least this one. */
-    val protocol: Int = 1,
+    /** The SDK version code the plugin was built with: what it can answer. */
+    val sdkVersionCode: Int = 1,
+    /** The same, for people ("0.1.0"); "1.0.0" for a plugin from before SDKs named theirs. */
+    val sdkVersionName: String = "1.0.0",
+    /** The SDK version code it needs of the app; 1 unless it says otherwise. */
+    val minSdkVersionCode: Int = 1,
 ) {
     fun artworkFor(uri: String): String? = artwork?.let { t -> NetUris.idOf(uri)?.let { t.replace("{id}", it) } }
 

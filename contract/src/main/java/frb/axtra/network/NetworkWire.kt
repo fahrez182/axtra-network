@@ -10,10 +10,11 @@ import org.json.JSONObject
  * then skipped instead of breaking the read.
  */
 internal object NetworkWire {
-    /** Raised only for a change an older side cannot read; added fields need no new number. */
-    const val PROTOCOL = 1
-
-    const val KEY_PROTOCOL = "protocol"
+    /**
+     * Each side's [NetworkSdk.VERSION_CODE]: the app's in every call's extras, the plugin's in every
+     * reply. Absent, the other side is from before version codes, and counts as 1.
+     */
+    const val KEY_VERSION_CODE = "versionCode"
     const val KEY_ARGS = "args"
     const val KEY_RESULT = "result"
     const val KEY_ERROR = "error"
@@ -24,7 +25,7 @@ internal object NetworkWire {
      * (2026-12-10). The app sends the write end of a pipe under [KEY_PIPE]; a plugin whose reply
      * is over [BUNDLE_MAX_CHARS] writes it there as UTF-8, closes it, and answers [KEY_PIPED].
      * Either side may be the older: an app that sends no pipe gets the Bundle, a plugin that
-     * ignores the pipe answers in the Bundle. So no new protocol number.
+     * ignores the pipe answers in the Bundle.
      */
     const val KEY_PIPE = "pipe"
     const val KEY_PIPED = "piped"

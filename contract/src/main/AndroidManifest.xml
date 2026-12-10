@@ -17,10 +17,13 @@
         </intent>
     </queries>
 
-    <!-- The protocol of the SDK an APK is built with, written here so no plugin maker has to:
-         the app reads a plugin's, a plugin reads the app's, without starting either. It must equal
-         NetworkWire.PROTOCOL (SdkVersionTest). -->
+    <!-- The SDK version code an APK is built with, written here so no plugin maker has to: the app
+         reads a plugin's, a plugin reads the app's, without starting either. It must equal
+         NetworkSdk.VERSION_CODE and VERSION_NAME (SdkVersionTest). "sdk" is what SDK 1.0.0 wrote, frozen at 1:
+         apps built with it list only plugins that carry it. -->
     <application>
+        <meta-data android:name="frb.axtra.network.versionCode" android:value="2" />
+        <meta-data android:name="frb.axtra.network.versionName" android:value="0.1.0" />
         <meta-data android:name="frb.axtra.network.sdk" android:value="1" />
     </application>
 </manifest>

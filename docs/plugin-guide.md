@@ -1,8 +1,8 @@
 # Writing a network source plugin for Axtra MP
 
-> Protocol 1, SDK 0.1.0. While the SDK is 0.x its Kotlin API may still change between minor
-> versions (rebuild against the new one); the wire and the protocol change only by the rules
-> under "Versions, without writing one", so a plugin already installed keeps working.
+> SDK 0.1.0 (versionCode 2). While the SDK is 0.x its Kotlin API may still change between minor
+> versions (rebuild against the new one); the wire changes only by the rules under "Versions,
+> without writing one", so a plugin already installed keeps working.
 
 A plugin is an Android app that lets Axtra MP search a music service and play its songs: a music
 server you run yourself, a cloud folder, a catalogue. Axtra lists it in the **Network** tab, plays
@@ -143,27 +143,47 @@ The provider's `android:label` is the name the listener sees (at most 60 charact
 
 ### Versions, without writing one
 
-The SDK's own manifest puts `frb.axtra.network.sdk` (the protocol it speaks) in every APK built
-with it, the app's and yours. You write no version: building with a newer SDK is what makes your
-plugin need a newer app.
+The SDK has a `versionCode` and a `versionName`, as an app does (`NetworkSdk.VERSION_CODE`,
+`NetworkSdk.VERSION_NAME`). The code rises with every release that adds to the contract; each
+addition below is marked with the code it came in. The SDK's own manifest writes both into every
+APK built with it, the app's and yours (`frb.axtra.network.versionCode`, `.versionName`), so you
+write no version, and neither side has to keep up with the other:
 
-- A plugin built for a newer protocol than the app speaks is listed as *Needs a newer Axtra MP*:
-  it cannot be approved and is never called. An approval it had is kept for when the app catches up.
+- **A plugin newer than the app works.** The app reads what it knows and leaves the rest; what is
+  new in your plugin is used once the listener updates the app.
+- **A plugin older than the app works.** The app asks it only for what its version code had
+  (`lyrics` and `feed` from 2 on), so it is never asked a call it does not know.
+- **Only you can make your plugin need a newer app**, when it cannot work without something new:
+  add `<meta-data android:name="frb.axtra.network.minVersionCode" android:value="3" />` to the
+  provider. An app older than that lists it as *Needs a newer Axtra MP*: it cannot be approved and
+  is never called; an approval it had is kept for when the app catches up. Leave it out and your
+  plugin always works.
+- **Answer the app that asks.** Inside any call, `NetworkCaller.versionCode()` is the version code
+  of the app making it (1 for an app from before version codes). Send HLS only to an app of 2 or
+  more, say, and a file to older ones.
 - Android cannot refuse to install an APK for another app's version, so say it on your own screens:
-  `NetworkHost.status(context)` gives `READY`, `MISSING` or `TOO_OLD`, read from the manifest of the
-  apps hosting plugins (those with an activity for `frb.axtra.network.action.HOST`).
-  `NetworkHost.openIntent(host)` opens one, for instance to approve your plugin.
-- Plugins from before this mark wrote `frb.axtra.network.protocol` on the provider by hand; the app
-  still reads it when the mark is absent.
+  `NetworkHost.status(context)` gives `READY`, `MISSING` or `TOO_OLD` (every host older than your
+  `minVersionCode`), read from the manifest of the apps hosting plugins (those with an activity for
+  `frb.axtra.network.action.HOST`). `NetworkHost.openIntent(host)` opens one, for instance to
+  approve your plugin.
+- The listener sees your SDK version in your plugin's sheet, and whether it is older or newer than
+  the app's.
+- Plugins built with SDK 1.0.0 carry `frb.axtra.network.sdk` = 1, and older ones wrote
+  `frb.axtra.network.protocol` on the provider by hand: both read as version code 1. This SDK still
+  writes `sdk` = 1, so apps built with 1.0.0 keep listing your plugin.
 
-Rules the SDK keeps, so an old plugin works in a newer app:
+| versionCode | versionName | Added |
+|---|---|---|
+| 1 | 1.0.0 | search, lists, artist, song, similar, stream, link |
+| 2 | 0.1.0 | `lyrics`, `feed`; the song's details and explicit mark; stream `headers`, `loudnessLufs`, `format`; replies by pipe; `NetworkCaller`, `minVersionCode` |
+
+Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
 - Names never change: meta-data keys, actions, wire methods and JSON fields.
 - Additions only, optional, with a default; a meaning never changes.
-- The app ignores what it does not know, and asks a plugin only for what it declared
-  (search kinds in `kinds`, methods of its protocol).
-- The app speaks every older protocol. The protocol rises only when the app must understand
-  something new for a plugin to work.
+- The app ignores what it does not know, and asks a plugin only for what it declared (search kinds
+  in `kinds`) and what its version code has.
+- The app reads plugins of every older version code, for good.
 
 ## Your own screens
 
@@ -452,11 +472,12 @@ outside, it must be `https`.
 
   The answer is `result` = `{"v": …}` or `error` = text.
 
-## Wire format (protocol 1)
+## Wire format
 
-Each call is `ContentProvider.call(method, null, extras)` with `extras["args"]` a JSON object.
-The reply Bundle holds `protocol` (int) and either `result` (a JSON object `{"v": <answer>}`) or
-`error` (text). `NetworkSourceProvider` does this for you; it is described for completeness.
+Each call is `ContentProvider.call(method, null, extras)` with `extras["args"]` a JSON object and
+`extras["versionCode"]` the app's SDK version code (absent: 1). The reply Bundle holds
+`versionCode` (the plugin's) and either `result` (a JSON object `{"v": <answer>}`) or `error`
+(text). `NetworkSourceProvider` does this for you; it is described for completeness.
 
 | Method | `args` | `v` |
 |---|---|---|
@@ -474,7 +495,7 @@ The reply Bundle holds `protocol` (int) and either `result` (a JSON object `{"v"
 - `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec, headers?: {name: value}, loudnessLufs?, format?: "file" | "hls" | "dash"}`
 - `link`: `{type: "song", uri, playlistId?}` or `{type: "playlist"|"album"|"artist", id}`
 
-Unknown fields are ignored and unknown result types are skipped, so later protocols can add to
+Unknown fields are ignored and unknown result types are skipped, so later versions can add to
 them without breaking older apps.
 
 A reply too big for the Bundle: the app puts the write end of a pipe in

@@ -36,7 +36,7 @@ abstract class NetworkSourceProvider : ContentProvider() {
     protected open fun admits(callingPackage: String?): Boolean = true
 
     override fun call(method: String, arg: String?, extras: Bundle?): Bundle {
-        val out = Bundle().apply { putInt(NetworkWire.KEY_PROTOCOL, NetworkWire.PROTOCOL) }
+        val out = Bundle().apply { putInt(NetworkWire.KEY_VERSION_CODE, NetworkSdk.VERSION_CODE) }
         if (!admits(callingPackage)) {
             out.putString(NetworkWire.KEY_ERROR, "This source does not answer $callingPackage")
             return out
@@ -47,7 +47,8 @@ abstract class NetworkSourceProvider : ContentProvider() {
         @Suppress("DEPRECATION") // getParcelable(String, Class) needs API 33.
         val pipe = extras?.getParcelable<ParcelFileDescriptor>(NetworkWire.KEY_PIPE)
         try {
-            val result = JSONObject().put("v", runBlocking { NetworkWire.serve(source, method, args) }).toString()
+            val caller = extras?.getInt(NetworkWire.KEY_VERSION_CODE, 1) ?: 1
+            val result = JSONObject().put("v", runBlocking(NetworkCaller.context(caller)) { NetworkWire.serve(source, method, args) }).toString()
             if (pipe != null && result.length > NetworkWire.BUNDLE_MAX_CHARS) {
                 // On a thread of its own: the app reads only after this call returns, so a write
                 // here would wait on a full pipe for good.

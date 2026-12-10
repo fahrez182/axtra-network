@@ -87,8 +87,10 @@ Inside an Axtra MP checkout it is the `network/` submodule, built as `:network:c
 
 ## Releasing
 Tag a commit (`0.1.0`) and push the tag: JitPack builds `:contract` from it (`jitpack.yml`) on
-the first request for that version. Raise `NetworkWire.PROTOCOL` only when the wire changes; a
-tag alone is not a new protocol.
+the first request for that version. A release that adds to the contract raises
+`NetworkSdk.VERSION_CODE` by one (and the manifest's `frb.axtra.network.versionCode`, which
+`SdkVersionTest` keeps equal), and sets `VERSION_NAME` to the tag; mark each addition with the code
+it came in, in its KDoc and in the guide's table. A release of docs or fixes alone keeps the code.
 
 ## Licence
 Apache License 2.0 (see `LICENSE`). A plugin may use the SDK under any licence of its own,

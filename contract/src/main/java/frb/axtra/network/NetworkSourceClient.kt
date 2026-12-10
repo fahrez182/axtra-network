@@ -69,14 +69,14 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         (v as? JSONObject)?.let(NetworkWire::link)?.takeUnless { it is NetLink.Song && !owns(it.uri) }
     }
 
-    /** Throws like every call; a plugin built before lyrics throws too, as for a call it does not know. */
-    override suspend fun lyrics(uri: String): NetLyrics? = call(NetworkWire.LYRICS, JSONObject().put("uri", uri), SHORT_MS) { v ->
+    /** None from a plugin built before lyrics (version code 2): it is not asked. */
+    override suspend fun lyrics(uri: String): NetLyrics? = if (info.sdkVersionCode < SINCE_LYRICS) null else call(NetworkWire.LYRICS, JSONObject().put("uri", uri), SHORT_MS) { v ->
         (v as? JSONObject)?.let(NetworkWire::lyrics)?.takeIf { it.text.isNotBlank() && it.text.length <= MAX_LYRICS }
             ?.let { it.copy(credit = it.credit?.take(MAX_TEXT)) }
     }
 
-    /** Throws like every call; a plugin built before the feed throws too, as for a call it does not know. */
-    override suspend fun feed(): List<NetTrack> =
+    /** None from a plugin built before the feed (version code 2): it is not asked. */
+    override suspend fun feed(): List<NetTrack> = if (info.sdkVersionCode < SINCE_FEED) emptyList() else
         call(NetworkWire.FEED, JSONObject(), LIST_MS) { v -> NetworkWire.tracks(v as JSONArray).take(MAX_ROWS).mapNotNull(::checked) }
 
     private fun owns(uri: String) = NetUris.schemeOf(uri) == info.scheme
@@ -157,6 +157,7 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
             val out = try {
                 client.call(method, null, Bundle().apply {
                     putString(NetworkWire.KEY_ARGS, args.toString())
+                    putInt(NetworkWire.KEY_VERSION_CODE, NetworkSdk.VERSION_CODE)
                     putParcelable(NetworkWire.KEY_PIPE, write)
                 })
             } catch (e: Exception) {
@@ -197,6 +198,8 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val SHORT_MS = 15_000L
         const val LIST_MS = 30_000L
         const val MAX_IN_FLIGHT = 4
+        const val SINCE_LYRICS = 2
+        const val SINCE_FEED = 2
         const val MAX_ROWS = 200
         const val MAX_LIST = 5_000
         const val MAX_TEXT = 500

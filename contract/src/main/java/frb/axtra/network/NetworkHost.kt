@@ -7,7 +7,7 @@ import android.content.pm.PackageManager
 /**
  * A plugin's view of the apps it can serve: those declaring an activity for
  * [NetworkSources.ACTION_HOST], found by that role and not by a package name, and whether one of
- * them speaks this SDK's protocol. Read from their manifests (the SDK's own meta-data), so nothing
+ * them is new enough for this plugin (its `minVersionCode`). Read from their manifests (the SDK's own meta-data), so nothing
  * in them runs.
  *
  * Android cannot refuse to install a plugin for the version of another app, so a plugin tells its
@@ -15,17 +15,17 @@ import android.content.pm.PackageManager
  */
 object NetworkHost {
 
-    /** An app hosting plugins, and the protocol it speaks. */
-    data class Host(val packageName: String, val label: String, val protocol: Int)
+    /** An app hosting plugins, and the SDK version code it was built with. */
+    data class Host(val packageName: String, val label: String, val versionCode: Int)
 
     enum class Status {
-        /** A host on the phone speaks this plugin's protocol. */
+        /** A host on the phone is new enough for this plugin. */
         READY,
 
         /** No host on the phone. */
         MISSING,
 
-        /** Hosts are there, all older than this plugin's protocol: they list it and never call it. */
+        /** Hosts are there, all older than this plugin's `minVersionCode`: they list it and never call it. */
         TOO_OLD,
     }
 
@@ -34,7 +34,7 @@ object NetworkHost {
         val hosts = hosts(context)
         return when {
             hosts.isEmpty() -> Status.MISSING
-            hosts.any { it.protocol >= NetworkWire.PROTOCOL } -> Status.READY
+            hosts.any { it.versionCode >= needs(context) } -> Status.READY
             else -> Status.TOO_OLD
         }
     }
@@ -48,15 +48,22 @@ object NetworkHost {
             .filter { it.packageName != context.packageName }
             .map { app ->
                 val meta = runCatching { pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA).metaData }.getOrNull()
-                // A host from before the SDK marked itself speaks the first protocol.
-                Host(app.packageName, app.loadLabel(pm).toString(), meta?.getInt(NetworkSources.SDK, 0)?.takeIf { it > 0 } ?: 1)
+                // A host from before version codes counts as 1.
+                Host(app.packageName, app.loadLabel(pm).toString(), NetworkSources.versionCodeOf(meta?.getInt(NetworkSources.VERSION_CODE, 0) ?: 0, meta?.getInt(NetworkSources.SDK, 0) ?: 0, 1))
             }
     }
 
     /** Where to send the listener: a host that can use this plugin, else any; null when none is there. */
     @JvmStatic
     fun preferred(context: Context): Host? =
-        hosts(context).let { all -> all.firstOrNull { it.protocol >= NetworkWire.PROTOCOL } ?: all.firstOrNull() }
+        hosts(context).let { all -> all.firstOrNull { it.versionCode >= needs(context) } ?: all.firstOrNull() }
+
+    /** This plugin's own `minVersionCode`, from its provider's meta-data; 1 when it names none. */
+    @JvmStatic
+    fun needs(context: Context): Int = context.packageManager
+        .queryIntentContentProviders(Intent(NetworkSources.ACTION).setPackage(context.packageName), PackageManager.GET_META_DATA)
+        .mapNotNull { it.providerInfo?.metaData?.getInt(NetworkSources.MIN_VERSION_CODE, 1) }
+        .maxOrNull() ?: 1
 
     /** Opens [host], for instance to approve the plugin there. */
     @JvmStatic

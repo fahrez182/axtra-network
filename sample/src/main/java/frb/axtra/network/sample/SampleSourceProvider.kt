@@ -9,6 +9,7 @@ import frb.axtra.network.NetResult
 import frb.axtra.network.NetStream
 import frb.axtra.network.NetTrack
 import frb.axtra.network.NetUris
+import frb.axtra.network.NetworkCaller
 import frb.axtra.network.NetworkSource
 import frb.axtra.network.NetworkSourceProvider
 import kotlinx.coroutines.delay
@@ -76,7 +77,9 @@ private class SampleSource : NetworkSource {
     /** seg-<form>@<host>:<port>: one song sent as segments. */
     private fun segmented(id: String) = song(id, "Segmented " + id.removePrefix("seg-").substringBefore('@'))
 
-    override suspend fun song(uri: String) = NetUris.idOf(uri)?.takeIf { it.startsWith("seg-") }?.let(::segmented)
+    // sample:caller names the SDK version code of the app asking, as a plugin reads it to answer.
+    override suspend fun song(uri: String) = if (NetUris.idOf(uri) == "caller") song("caller", "Caller ${NetworkCaller.versionCode()}")
+        else NetUris.idOf(uri)?.takeIf { it.startsWith("seg-") }?.let(::segmented)
         ?: songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
 

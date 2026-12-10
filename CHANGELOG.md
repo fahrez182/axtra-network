@@ -1,10 +1,11 @@
 # Changelog
 
-The wire is protocol 1 throughout: every addition below is optional on both sides, so a plugin
-and an app of different versions keep working together, each without what the other lacks.
+Each release that adds to the contract raises the SDK's `versionCode` by one. Every addition is
+optional on both sides, so a plugin and an app of any two versions keep working together, each
+without what the other lacks; only a plugin's own `minVersionCode` can make it need a newer app.
 While the SDK is 0.x its Kotlin API may still change between minor versions.
 
-## 0.1.0
+## 0.1.0 (versionCode 2)
 
 The first release. It replaces 1.0.0, which was withdrawn while plugins were still few; a plugin
 built against 1.0.0 keeps working with Axtra, without what is listed here.
@@ -30,6 +31,15 @@ built against 1.0.0 keeps working with Axtra, without what is listed here.
 - `format`: `FILE`, `HLS` or `DASH`. Axtra plays segments, caches them for offline play, and joins
   them into one file for its waveform, mood and loudness readers. Locked streams (DRM, an HLS
   `EXT-X-KEY`) are refused; a form this SDK does not know is refused too.
+
+### Versions
+- The SDK has a `versionCode` (2) and `versionName` ("0.1.0"), written into every APK built with
+  it, in place of the protocol number. A plugin newer than the app now works instead of being
+  refused; a plugin needs a newer app only when it says so in `minVersionCode`.
+- `NetworkCaller.versionCode()`: the version code of the app making a call, so a plugin can answer
+  an older app as it can read.
+- The app asks a plugin only for what its version code has: `lyrics` and `feed` are not asked of
+  plugins built with 1.0.0.
 
 ### The wire
 - Replies over 200 000 characters cross through a pipe the app offers, so lists of up to 5000
