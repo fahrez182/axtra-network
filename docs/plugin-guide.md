@@ -1,6 +1,6 @@
 # Writing a network source plugin for Axtra MP
 
-> SDK 0.1.0 (versionCode 2). While the SDK is 0.x its Kotlin API may still change between minor
+> SDK 0.1.0 (versionCode 10). While the SDK is 0.x its Kotlin API may still change between minor
 > versions (rebuild against the new one); the wire changes only by the rules under "Versions,
 > without writing one", so a plugin already installed keeps working.
 
@@ -16,6 +16,18 @@ folder (with a search inside), the Library's search, and the search when adding 
 Anyone may make one, signed with their own key, under their own package name. Axtra does not
 make, review or vouch for plugins: the publisher answers for the service it reaches and for that
 service's terms.
+
+Beside this guide: the [API reference](reference.md) (every type and field, with the version
+code it came in) and [Troubleshooting](troubleshooting.md).
+
+**Contents:** [What a plugin can and cannot do](#what-a-plugin-can-and-cannot-do) ·
+[Quick start](#quick-start) · [Versions](#versions-without-writing-one) ·
+[Your own screens](#your-own-screens) · [What the listener sees](#what-the-listener-sees) ·
+[Your icon and name](#your-icon-and-name) · [The contract](#the-contract) ·
+[Streams](#streams) · [Limits](#limits-axtra-enforces) ·
+[Approval and your signing key](#approval-and-your-signing-key) ·
+[Example: your own music server](#example-your-own-music-server) · [Testing](#testing) ·
+[Wire format](#wire-format)
 
 ## What a plugin can and cannot do
 
@@ -144,23 +156,24 @@ The provider's `android:label` is the name the listener sees (at most 60 charact
 ### Versions, without writing one
 
 The SDK has a `versionCode` and a `versionName`, as an app does (`NetworkSdk.VERSION_CODE`,
-`NetworkSdk.VERSION_NAME`). The code rises with every release that adds to the contract; each
-addition below is marked with the code it came in. The SDK's own manifest writes both into every
-APK built with it, the app's and yours (`frb.axtra.network.versionCode`, `.versionName`), so you
-write no version, and neither side has to keep up with the other:
+`NetworkSdk.VERSION_NAME`). The code is the name as a number, major × 100 + minor × 10 + patch:
+0.1.0 is 10, 0.1.1 would be 11, 1.2.3 would be 123. It rises with every release, and each addition
+to the contract will be marked with the code it came in. The SDK's own manifest
+writes both into every APK built with it, the app's and yours (`frb.axtra.network.versionCode`,
+`.versionName`), so you write no version, and neither side has to keep up with the other:
 
 - **A plugin newer than the app works.** The app reads what it knows and leaves the rest; what is
   new in your plugin is used once the listener updates the app.
-- **A plugin older than the app works.** The app asks it only for what its version code had
-  (`lyrics` and `feed` from 2 on), so it is never asked a call it does not know.
+- **A plugin older than the app works.** The app asks it only for what its version code has, so
+  it is never asked a call it does not know.
 - **Only you can make your plugin need a newer app**, when it cannot work without something new:
-  add `<meta-data android:name="frb.axtra.network.minVersionCode" android:value="3" />` to the
+  add `<meta-data android:name="frb.axtra.network.minVersionCode" android:value="11" />` to the
   provider. An app older than that lists it as *Needs a newer Axtra MP*: it cannot be approved and
   is never called; an approval it had is kept for when the app catches up. Leave it out and your
   plugin always works.
 - **Answer the app that asks.** Inside any call, `NetworkCaller.versionCode()` is the version code
-  of the app making it (1 for an app from before version codes). Send HLS only to an app of 2 or
-  more, say, and a file to older ones.
+  of the app making it. When a later version adds a form an older app cannot read, answer that
+  app in the form it knows.
 - Android cannot refuse to install an APK for another app's version, so say it on your own screens:
   `NetworkHost.status(context)` gives `READY`, `MISSING` or `TOO_OLD` (every host older than your
   `minVersionCode`), read from the manifest of the apps hosting plugins (those with an activity for
@@ -168,14 +181,10 @@ write no version, and neither side has to keep up with the other:
   approve your plugin.
 - The listener sees your SDK version in your plugin's sheet, and whether it is older or newer than
   the app's.
-- Plugins built with SDK 1.0.0 carry `frb.axtra.network.sdk` = 1, and older ones wrote
-  `frb.axtra.network.protocol` on the provider by hand: both read as version code 1. This SDK still
-  writes `sdk` = 1, so apps built with 1.0.0 keep listing your plugin.
 
 | versionCode | versionName | Added |
 |---|---|---|
-| 1 | 1.0.0 | search, lists, artist, song, similar, stream, link |
-| 2 | 0.1.0 | `lyrics`, `feed`; the song's details and explicit mark; stream `headers`, `loudnessLufs`, `format`; replies by pipe; `NetworkCaller`, `minVersionCode` |
+| 10 | 0.1.0 | Everything in this guide |
 
 Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
@@ -212,13 +221,34 @@ So a plugin may have its own launcher icon, or none at all and still be reachabl
 ```
 
 Plain views keep a plugin small: `sample/` draws its screen from an XML layout with no Compose
-and no AppCompat, and its shrunk release APK is about 120 KB.
+and no AppCompat, and its shrunk release APK is about 125 KB.
 
 Under the doors the sheet holds Axtra's own part: approval, the one switch Axtra keeps per plugin
 (sending titles of songs on the phone, for similar songs) and revoking.
 
 Until it is set up, answer calls with an error that says what is missing (`"Sign in first in
 My Server"`): the listener reads it as the reason the source could not be reached.
+
+## What the listener sees
+
+Axtra shows the listener who is behind a plugin before it calls it, read from Android and from
+your APK, never from what the plugin says of itself:
+
+- **Asking to approve**: your name and icon, package name and version, what the plugin will see
+  (searches in it, songs played from it, and titles of songs on the phone only if turned on), and
+  that it is made by others, not Axtra. If your scheme is already served by another plugin, the
+  sheet says yours takes its place.
+- **About the publisher**: the name in your signing certificate (with a note that nobody checks
+  it), where the APK was installed from (a store, a browser, a computer), when it came to the
+  phone, and your certificate's fingerprint, "the same as when approved" or, after a change, both.
+  A debug key is named as one: anybody may sign with it.
+- **Network SDK**: the version your plugin is built with, beside Axtra's:
+  - the same: nothing more to say;
+  - older: it works, and the sheet says that what came later waits for you to update the plugin;
+  - newer: it works; what is new is used once Axtra is updated;
+  - needing a newer Axtra (your `minVersionCode`): in the warning colour, and never called.
+
+So sign with a key that carries your real name, keep it, and build with a recent SDK.
 
 ## Your icon and name
 
@@ -475,7 +505,7 @@ outside, it must be `https`.
 ## Wire format
 
 Each call is `ContentProvider.call(method, null, extras)` with `extras["args"]` a JSON object and
-`extras["versionCode"]` the app's SDK version code (absent: 1). The reply Bundle holds
+`extras["versionCode"]` the app's SDK version code. The reply Bundle holds
 `versionCode` (the plugin's) and either `result` (a JSON object `{"v": <answer>}`) or `error`
 (text). `NetworkSourceProvider` does this for you; it is described for completeness.
 

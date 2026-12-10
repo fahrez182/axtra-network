@@ -211,7 +211,7 @@ class NetworkSources(context: Context) {
         val meta = p.metaData ?: return null
         val app = p.applicationInfo?.metaData
             ?: runCatching { pm.getApplicationInfo(p.packageName, PackageManager.GET_META_DATA).metaData }.getOrNull()
-        val versionCode = versionCodeOf(app?.getInt(VERSION_CODE, 0) ?: 0, app?.getInt(SDK, 0) ?: 0, meta.getInt("$META.protocol", 0))
+        val versionCode = app?.getInt(VERSION_CODE, 0) ?: 0
         if (versionCode < 1) {
             Log.w(TAG, "${p.packageName} names no SDK version; left out")
             return null
@@ -234,7 +234,7 @@ class NetworkSources(context: Context) {
             packageName = p.packageName,
             authority = authority,
             sdkVersionCode = versionCode,
-            sdkVersionName = app?.getString(VERSION_NAME)?.take(20) ?: if (versionCode == 1) "1.0.0" else versionCode.toString(),
+            sdkVersionName = app?.getString(VERSION_NAME)?.take(20) .orEmpty(),
             minSdkVersionCode = meta.getInt(MIN_VERSION_CODE, 1).coerceAtLeast(1),
         )
     }
@@ -259,24 +259,9 @@ class NetworkSources(context: Context) {
         /** Beside it: [NetworkSdk.VERSION_NAME], to show people. */
         const val VERSION_NAME = "$META.versionName"
 
-        /**
-         * What SDK 1.0.0 put there instead, and this one still does, frozen at 1: an app built with
-         * it lists only plugins that carry it.
-         */
-        const val SDK = "$META.sdk"
-
         /** Provider meta-data a plugin may add: the SDK version code it needs of the app. */
         const val MIN_VERSION_CODE = "$META.minVersionCode"
 
-        /**
-         * A plugin's SDK version code: the SDK's own mark, else 1.0.0's, else the number an older
-         * plugin wrote by hand on its provider. 0: it names none, and is no plugin.
-         */
-        fun versionCodeOf(versionCode: Int, sdk: Int, declared: Int): Int = when {
-            versionCode > 0 -> versionCode
-            sdk > 0 -> sdk
-            else -> declared
-        }
         private val WEB = listOf("playlist", "album", "artist", "song")
         private const val PREFS = "network_plugins"
         private const val SIGNER = "signer."

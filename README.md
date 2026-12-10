@@ -7,8 +7,16 @@ let the player search a service and play its songs.
   `NetworkSourceProvider` and the app's `NetworkSources` / `NetworkSourceClient`.
 - `sample/`: a plugin with fixed songs and no service, which also misbehaves on purpose for the
   host's tests. Its screen is optional and in plain views; the shrunk release is about 125 KB.
-- `docs/plugin-guide.md`: how to write a plugin.
 - `CHANGELOG.md`: what each version adds.
+
+## Documentation
+- [Plugin guide](docs/plugin-guide.md): how to write a plugin, from the first provider to
+  streams, versions, signing and testing.
+- [API reference](docs/reference.md): every type, field, call and meta-data key, with the
+  version code it came in, and the errors the listener reads.
+- [Troubleshooting](docs/troubleshooting.md): a plugin not listed, a song that does not play,
+  something missing on screen.
+- [Changelog](CHANGELOG.md).
 
 ## What a plugin gives Axtra
 Search (songs, albums, artists, playlists), lists and artist pages, a song's details (album,
@@ -22,7 +30,7 @@ service arrange Axtra's own screens; play a locked (DRM) stream.
 
 ## How a plugin is found and trusted
 A plugin declares an exported `ContentProvider` (a subclass of `NetworkSourceProvider`) with the
-action `frb.axtra.network.action.SOURCE` and meta-data `frb.axtra.network.{id,scheme,kinds,artwork,web.*}` (the SDK adds `frb.axtra.network.sdk` itself).
+action `frb.axtra.network.action.SOURCE` and meta-data `frb.axtra.network.{id,scheme,kinds,artwork,web.*}` (the SDK adds `frb.axtra.network.versionCode` and `.versionName` itself).
 The app lists every such provider, but calls one only after the listener approves it; the
 approval is bound to the package and the SHA-256 of its signing certificate. A plugin signed by
 another key later is asked about again.
@@ -74,7 +82,7 @@ newer (the SDK is built with 2.2).
 
 Kotlin or Java: a Kotlin plugin implements `NetworkSource` (suspending calls), a Java one
 `BlockingNetworkSource` (plain calls, served through `NetworkSources.blocking`). Both are
-described in `docs/plugin-guide.md`.
+described in the [guide](docs/plugin-guide.md).
 
 ## Building
 On its own, with JDK 17 or newer:
@@ -87,10 +95,11 @@ Inside an Axtra MP checkout it is the `network/` submodule, built as `:network:c
 
 ## Releasing
 Tag a commit (`0.1.0`) and push the tag: JitPack builds `:contract` from it (`jitpack.yml`) on
-the first request for that version. A release that adds to the contract raises
-`NetworkSdk.VERSION_CODE` by one (and the manifest's `frb.axtra.network.versionCode`, which
-`SdkVersionTest` keeps equal), and sets `VERSION_NAME` to the tag; mark each addition with the code
-it came in, in its KDoc and in the guide's table. A release of docs or fixes alone keeps the code.
+the first request for that version. Before tagging, set `NetworkSdk.VERSION_NAME` to the tag and
+`VERSION_CODE` to it as a number, major × 100 + minor × 10 + patch (0.1.1 is 11, 1.2.3 is 123), in
+the SDK's manifest too; `SdkVersionTest` fails until all three agree. Minor and patch stay below
+10. Mark each addition to the contract with the code it came in, in its KDoc and in the guide's
+table.
 
 ## Licence
 Apache License 2.0 (see `LICENSE`). A plugin may use the SDK under any licence of its own,

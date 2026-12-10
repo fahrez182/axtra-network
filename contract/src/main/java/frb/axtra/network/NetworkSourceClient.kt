@@ -69,14 +69,12 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         (v as? JSONObject)?.let(NetworkWire::link)?.takeUnless { it is NetLink.Song && !owns(it.uri) }
     }
 
-    /** None from a plugin built before lyrics (version code 2): it is not asked. */
-    override suspend fun lyrics(uri: String): NetLyrics? = if (info.sdkVersionCode < SINCE_LYRICS) null else call(NetworkWire.LYRICS, JSONObject().put("uri", uri), SHORT_MS) { v ->
+    override suspend fun lyrics(uri: String): NetLyrics? = call(NetworkWire.LYRICS, JSONObject().put("uri", uri), SHORT_MS) { v ->
         (v as? JSONObject)?.let(NetworkWire::lyrics)?.takeIf { it.text.isNotBlank() && it.text.length <= MAX_LYRICS }
             ?.let { it.copy(credit = it.credit?.take(MAX_TEXT)) }
     }
 
-    /** None from a plugin built before the feed (version code 2): it is not asked. */
-    override suspend fun feed(): List<NetTrack> = if (info.sdkVersionCode < SINCE_FEED) emptyList() else
+    override suspend fun feed(): List<NetTrack> =
         call(NetworkWire.FEED, JSONObject(), LIST_MS) { v -> NetworkWire.tracks(v as JSONArray).take(MAX_ROWS).mapNotNull(::checked) }
 
     private fun owns(uri: String) = NetUris.schemeOf(uri) == info.scheme
@@ -198,8 +196,6 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val SHORT_MS = 15_000L
         const val LIST_MS = 30_000L
         const val MAX_IN_FLIGHT = 4
-        const val SINCE_LYRICS = 2
-        const val SINCE_FEED = 2
         const val MAX_ROWS = 200
         const val MAX_LIST = 5_000
         const val MAX_TEXT = 500

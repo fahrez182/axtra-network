@@ -46,10 +46,11 @@ object NetworkHost {
             .mapNotNull { it.activityInfo?.applicationInfo }
             .distinctBy { it.packageName }
             .filter { it.packageName != context.packageName }
-            .map { app ->
+            .mapNotNull { app ->
                 val meta = runCatching { pm.getApplicationInfo(app.packageName, PackageManager.GET_META_DATA).metaData }.getOrNull()
-                // A host from before version codes counts as 1.
-                Host(app.packageName, app.loadLabel(pm).toString(), NetworkSources.versionCodeOf(meta?.getInt(NetworkSources.VERSION_CODE, 0) ?: 0, meta?.getInt(NetworkSources.SDK, 0) ?: 0, 1))
+                // No SDK mark: an activity answering the action by chance, not a host.
+                val code = meta?.getInt(NetworkSources.VERSION_CODE, 0) ?: 0
+                if (code > 0) Host(app.packageName, app.loadLabel(pm).toString(), code) else null
             }
     }
 

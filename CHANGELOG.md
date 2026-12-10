@@ -1,59 +1,46 @@
 # Changelog
 
-Each release that adds to the contract raises the SDK's `versionCode` by one. Every addition is
+The SDK's `versionCode` is its version name as a number, major × 100 + minor × 10 + patch
+(0.1.0 is 10, 1.2.3 would be 123). Every addition is
 optional on both sides, so a plugin and an app of any two versions keep working together, each
 without what the other lacks; only a plugin's own `minVersionCode` can make it need a newer app.
 While the SDK is 0.x its Kotlin API may still change between minor versions.
 
-## 0.1.0 (versionCode 2)
+## 0.1.0 (versionCode 10)
 
-The first release. It replaces 1.0.0, which was withdrawn while plugins were still few; a plugin
-built against 1.0.0 keeps working with Axtra, without what is listed here.
+The first release.
 
 ### Calls
+- `search`, `playlist`, `album`, `artist`, `song`, `similar`, `stream` and `link`: what a source
+  answers so Axtra can search it, open its lists and pages, and play its songs.
 - `lyrics(uri)`: the song's words as LRC (timed by line, or by word with Enhanced LRC) or plain
-  text, with an optional credit. Axtra asks the source first; its timed lyrics are shown as they
-  are, plain ones until a timed version is found elsewhere. Optional; the default answers none.
-- `feed()`: songs the service would offer the listener now, as one flat list. Axtra asks when a
-  listener has too few songs to start its mood mix from, measures each itself, and tells the
-  source nothing back. Optional; the default answers none.
+  text, with an optional credit. Optional.
+- `feed()`: songs the service would offer the listener now, as candidates for Axtra's mood mix.
+  Optional.
+- Kotlin (`NetworkSource`, suspending) or Java (`BlockingNetworkSource`, plain methods).
 
 ### A song (`NetTrack`)
-- `artistId`, `albumId`: the song's info opens its artist's and album's pages in the source's folder.
-- `year`, `genre`, `trackNumber`: rows of the song's info.
-- `explicit`: a small mark beside the song, and a row in its info. Nothing is hidden by it.
+- Title, artist, album, duration and cover; `artistId` and `albumId` to open its artist and album;
+  `year`, `genre`, `trackNumber`; `explicit`, a mark that hides nothing.
 
 ### A stream (`NetStream`)
-- `headers`: sent with every request for the stream (a sign-in by header); headers that steer the
-  transfer are dropped.
-- `loudnessLufs`: the stream's loudness, so volume is matched from the first second until Axtra
-  has measured the song itself. Values outside -70…0 are ignored.
-- `format`: `FILE`, `HLS` or `DASH`. Axtra plays segments, caches them for offline play, and joins
-  them into one file for its waveform, mood and loudness readers. Locked streams (DRM, an HLS
-  `EXT-X-KEY`) are refused; a form this SDK does not know is refused too.
+- One file read with ranges, or HLS or DASH segments (`format`), cached for offline play. Locked
+  streams (DRM, an HLS `EXT-X-KEY`) are refused.
+- `headers` for a sign-in by header, sent to the stream's host alone.
+- `loudnessLufs`, so volume is matched from the first second.
+- `https`, or plain `http` to a server on the home network, for every playlist, segment and
+  redirect.
 
 ### Versions
-- The SDK has a `versionCode` (2) and `versionName` ("0.1.0"), written into every APK built with
-  it, in place of the protocol number. A plugin newer than the app now works instead of being
-  refused; a plugin needs a newer app only when it says so in `minVersionCode`.
-- `NetworkCaller.versionCode()`: the version code of the app making a call, so a plugin can answer
-  an older app as it can read.
-- The app asks a plugin only for what its version code has: `lyrics` and `feed` are not asked of
-  plugins built with 1.0.0.
+- `versionCode` and `versionName`, written into every APK by the SDK's manifest. A plugin newer
+  or older than the app works; a plugin needs a newer app only when it says so in
+  `minVersionCode`.
+- `NetworkCaller.versionCode()`: the version code of the app making a call.
+- `NetworkHost`: a plugin's own screens can tell whether an app on the phone can use it.
 
 ### The wire
-- Replies over 200 000 characters cross through a pipe the app offers, so lists of up to 5000
-  songs pass Android's binder limit (about 1500 songs before).
-
-### Hosts
-- Plain `http` to a server on the home network now plays in Axtra: the guide promised it, but
-  Android refused cleartext until the app allowed it.
-- Every request for a song's bytes, playlists, segments and redirects included, is held to the
-  rule of the stream's `uri` before it connects; `headers` go to that host alone.
-- `stream()` is asked once per song while `expiresInSec` holds (at most an hour), for the player
-  and Axtra's readers together, and again when the URL is refused early (401, 403, 410).
-- `link()` is asked only of text shaped like a link, not of every letter typed.
+- JSON through `ContentProvider.call()`; replies over 200 000 characters cross through a pipe, so
+  lists of up to 5000 songs pass Android's binder limit.
 
 ### Sample
-- Cases for each addition (see the guide's Testing table); `auth-` streams name a new URL at each
-  lookup, as signed URLs do.
+- A plugin with a case for each part of the contract (see the guide's Testing table).

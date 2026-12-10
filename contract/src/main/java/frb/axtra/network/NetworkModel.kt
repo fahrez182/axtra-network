@@ -111,8 +111,8 @@ sealed interface NetLink {
  * @param loudnessLufs the integrated loudness of what [uri] serves, in LUFS (EBU R 128), when the
  *   source knows it; null when not. The app matches volume by it until it has measured the song
  *   itself, so a song is matched from its first second. From ReplayGain: `-18 - trackGainDb`.
- * @param format how [uri] carries the song: one file, or a playlist of segments. An app that
- *   cannot play the form says so instead of failing on the bytes; Axtra plays [Format.FILE] today.
+ * @param format how [uri] carries the song: one file, or a playlist of segments. Axtra plays all
+ *   three.
  */
 data class NetStream @JvmOverloads constructor(
     val uri: String,
@@ -168,8 +168,8 @@ data class NetSourceInfo @JvmOverloads constructor(
     val authority: String,
     /** The SDK version code the plugin was built with: what it can answer. */
     val sdkVersionCode: Int = 1,
-    /** The same, for people ("0.1.0"); "1.0.0" for a plugin from before SDKs named theirs. */
-    val sdkVersionName: String = "1.0.0",
+    /** The same, for people ("0.1.0"). */
+    val sdkVersionName: String = "",
     /** The SDK version code it needs of the app; 1 unless it says otherwise. */
     val minSdkVersionCode: Int = 1,
 ) {

@@ -1,6 +1,7 @@
 package frb.axtra.network
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import java.io.File
 
@@ -23,17 +24,11 @@ class SdkVersionTest {
         assertEquals(NetworkSdk.VERSION_NAME, name)
     }
 
-    /** Apps built with SDK 1.0.0 list only plugins marked "sdk"; the mark stays, at 1. */
+    /** major × 100 + minor × 10 + patch, so the code can be read off the name and never falls. */
     @Test
-    fun theOldMarkStaysAtOne() {
-        assertEquals("1", meta(NetworkSources.SDK))
-    }
-
-    @Test
-    fun theNewestMarkWins() {
-        assertEquals(2, NetworkSources.versionCodeOf(versionCode = 2, sdk = 1, declared = 0))
-        assertEquals(1, NetworkSources.versionCodeOf(versionCode = 0, sdk = 1, declared = 0))
-        assertEquals(1, NetworkSources.versionCodeOf(versionCode = 0, sdk = 0, declared = 1))
-        assertEquals(0, NetworkSources.versionCodeOf(versionCode = 0, sdk = 0, declared = 0))
+    fun theCodeIsTheName() {
+        val (major, minor, patch) = NetworkSdk.VERSION_NAME.split('.').map(String::toInt)
+        assertTrue("minor and patch stay single digits", minor in 0..9 && patch in 0..9)
+        assertEquals(major * 100 + minor * 10 + patch, NetworkSdk.VERSION_CODE)
     }
 }
