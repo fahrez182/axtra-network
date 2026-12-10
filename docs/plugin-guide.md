@@ -299,6 +299,9 @@ when search results carry less.
 plain text. `credit` names who the words come from, when you must say so; Axtra shows it after
 your source's name. Axtra asks you first, before any lyrics site, and waits 5 seconds: timed words
 of yours are shown as they are; plain ones stand in only until a timed version is found elsewhere.
+Under the last line Axtra names where the words came from (your source's name, then `credit`) and
+their form (timed by word, by line, or plain). When your plain words were passed over for timed
+ones, it says so there, and the listener can choose yours for that song.
 Answer `null` when you have none.
 
 ### Feed

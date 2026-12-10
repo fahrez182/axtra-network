@@ -80,7 +80,7 @@ Call the provider by hand to see the answer without Axtra:
 | The cover | `thumbnail` is not `https` (dropped), or the server refuses Axtra's request. |
 | Artist › or Album › in the song's info | `artistId` or `albumId` is not given in `song(uri)`. Search results may carry less; `song` should answer fully. |
 | Year, track number | Outside 1000–9999 or 1–9999: read as unknown. |
-| Your lyrics | `lyrics` answered after 5 s (Axtra showed what it found elsewhere), or answered plain text and a timed version was found elsewhere. Timed words of yours always win. |
+| Your lyrics | `lyrics` answered after 5 s (Axtra showed what it found elsewhere), or answered plain text and a timed version was found elsewhere: the note under the last line says so, and offers yours. Timed words of yours always win. |
 | Songs from your `feed` | The listener has enough songs of their own to start the mood mix, or "Temuan dari jaringan" is off, or Axtra measured the songs and none suited the hour. |
 | Your plugin asked for `link` | The pasted text has a space, or neither `/` nor `:`: it is searched instead. |
 | Search tabs | Kinds not listed in `frb.axtra.network.kinds` are not offered. |
