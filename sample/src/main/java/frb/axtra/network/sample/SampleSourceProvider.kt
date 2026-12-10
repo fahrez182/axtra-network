@@ -38,6 +38,8 @@ private class SampleSource : NetworkSource {
     )
 
     // Third is marked explicit, to see the mark.
+    private val lookups = java.util.concurrent.atomic.AtomicInteger()
+
     private val songs = listOf(song("1", "First", 1), song("2", "Second", 2), song("3", "Third", 3).copy(explicit = true))
 
     override suspend fun search(query: String, kind: NetKind): List<NetResult> = when (query) {
@@ -83,9 +85,10 @@ private class SampleSource : NetworkSource {
         return when {
             id == "local" -> NetStream("file:///sdcard/Music/song.flac", "audio/flac", 0, 0, 3600)
             // auth-<host>:<port>: a server on the home network that answers only with this header.
-            // The Range header is one the app must drop.
+            // The Range header is one the app must drop. Each lookup names a new URL, as signed
+            // URLs do, so a server can refuse an old one.
             id.startsWith("auth-") -> NetStream(
-                "http://${id.removePrefix("auth-")}/song.wav", "audio/wav", 0, 0, 3600,
+                "http://${id.removePrefix("auth-")}/song.wav?n=${lookups.incrementAndGet()}", "audio/wav", 0, 0, 3600,
                 mapOf("Authorization" to "Bearer sample-token", "Range" to "bytes=5-"),
             )
             id.startsWith("seg-") -> {

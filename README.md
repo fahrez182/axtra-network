@@ -8,6 +8,17 @@ let the player search a service and play its songs.
 - `sample/`: a plugin with fixed songs and no service, which also misbehaves on purpose for the
   host's tests. Its screen is optional and in plain views; the shrunk release is about 125 KB.
 - `docs/plugin-guide.md`: how to write a plugin.
+- `CHANGELOG.md`: what each version adds.
+
+## What a plugin gives Axtra
+Search (songs, albums, artists, playlists), lists and artist pages, a song's details (album,
+year, genre, track, explicit mark, links to its artist and album), songs like one, pasted links,
+and a stream to play: one file, or HLS or DASH segments, with headers for a sign-in and a loudness
+for volume matching. Optional: the song's lyrics (timed by line or by word), and a feed of songs
+the service would offer, which Axtra measures and judges itself as candidates for its mood mix.
+
+What Axtra never does with a plugin: send back what the listener likes, skips or plays; let a
+service arrange Axtra's own screens; play a locked (DRM) stream.
 
 ## How a plugin is found and trusted
 A plugin declares an exported `ContentProvider` (a subclass of `NetworkSourceProvider`) with the

@@ -119,7 +119,8 @@ public final class MyServerSource implements BlockingNetworkSource {
         return new NetStream("https://music.example.com/stream/" + id, "audio/flac", 0, -1L, 3600L);
     }
 
-    // playlist, album, artist, song, similar, link: likewise.
+    // playlist, album, artist, song, similar, link: likewise. lyrics and feed are optional:
+    // BlockingNetworkSource answers null and an empty list unless you override them.
 }
 ```
 
@@ -270,8 +271,8 @@ was kept. An empty list is fine; so is not writing it at all.
 | `artist(id)` | `NetArtist` | Top songs, albums, and `allSongs`: a playlist id of all their songs, if you have one. |
 | `song(uri)` | `NetTrack` | One song's details. |
 | `similar(uri)` | `List<NetTrack>` | Songs like this one, itself left out. An empty list is fine. |
-| `stream(uri)` | `NetStream` | Where the bytes are now. See below. |
-| `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. |
+| `stream(uri)` | `NetStream` | Where the bytes are now. Asked once per song while `expiresInSec` holds (at most an hour), and again if the URL is refused early (401, 403, 410). See below. |
+| `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. Asked only of text shaped like a link: no spaces, and a `/` or `:` in it. |
 | `lyrics(uri)` | `NetLyrics?` | Optional (the default answers `null`). LRC text; see above. |
 | `feed()` | `List<NetTrack>` | Optional (the default answers none). Candidates for the mood mix; see above. |
 
@@ -311,6 +312,11 @@ segment, then every segment in order. So:
 - Segments named by byte range must be served with ranges (`206`).
 - Segments are cached under the song and their path, so a song heard through plays offline even
   though your URLs are signed and change.
+- Every playlist, segment and redirect is held to the rule of `uri`: `https`, or plain `http` to
+  the home network. One that leaves it (an `https` playlist naming `http` segments on the web,
+  say) stops the song.
+- `headers` go to the host of `uri` alone. Segments served from another host (a CDN) get none:
+  sign them in their URLs.
 
 Locked streams are refused, with "its source locks it (DRM)": an HLS segment behind an `EXT-X-KEY`
 (AES-128 included) or with DRM, a DASH representation with `ContentProtection`. Axtra opens no lock.
@@ -325,11 +331,11 @@ A song heard through is kept in Axtra's cache and plays again without asking you
 
 | | Limit |
 |---|---|
-| `link`, `song`, `stream` | 15 s to answer |
+| `link`, `song`, `stream`, `lyrics` | 15 s to answer (lyrics: Axtra stops waiting after 5 s and shows what else it has) |
 | `search`, lists, artists, `similar`, `feed` | 30 s to answer |
 | Calls waiting at once, per plugin | 4; more are refused until one answers |
 | Rows per answer | 200 (a list: 5000 songs) |
-| Text fields | 500 characters |
+| Text fields | 500 characters (lyrics: 200 000) |
 | One reply | 16 MB; past ~200 000 characters it crosses by pipe when the app offers one, else under ~1 MB (Android's binder limit) |
 
 A call over its time is given up: the listener sees the source as unreachable. Your thread keeps
@@ -391,15 +397,31 @@ class SubsonicSource(private val server: Server) : NetworkSource {
         NetList(a.id, a.name, a.artist, a.songs.map { it.toTrack() }, NetList.Kind.ALBUM)
     }
 
-    override suspend fun stream(uri: String) = NetStream(
-        // Subsonic signs in by the URL; a server that wants a header names it in `headers`.
-        uri = server.signedUrl("stream", "id" to NetUris.idOf(uri)!!, "format" to "raw"),
-        mimeType = "audio/flac", bitrate = 0, contentLength = -1, expiresInSec = 3600,
-    )
+    override suspend fun stream(uri: String): NetStream {
+        val song = server.get("getSong", "id" to NetUris.idOf(uri)!!).song
+        return NetStream(
+            // Subsonic signs in by the URL; a server that wants a header names it in `headers`.
+            uri = server.signedUrl("stream", "id" to song.id, "format" to "raw"),
+            mimeType = song.contentType, bitrate = song.bitRate * 1000, contentLength = song.size, expiresInSec = 3600,
+            // OpenSubsonic's ReplayGain, as LUFS: matched from the first second.
+            loudnessLufs = song.replayGain?.trackGain?.let { -18f - it },
+        )
+    }
+
+    // OpenSubsonic's getLyricsBySongId: timed lines when the server has them.
+    override suspend fun lyrics(uri: String): NetLyrics? {
+        val l = server.get("getLyricsBySongId", "id" to NetUris.idOf(uri)!!).lyricsList.structuredLyrics.firstOrNull() ?: return null
+        val text = l.line.joinToString("\n") { line -> line.start?.let { "[%02d:%05.2f]".format(it / 60_000, it % 60_000 / 1000.0) + line.value } ?: line.value }
+        return NetLyrics(text)
+    }
+
+    // What the server would offer: its random songs stand in for a home page.
+    override suspend fun feed() = server.get("getRandomSongs", "size" to "50").randomSongs.song.map { it.toTrack() }
 
     private fun Song.toTrack() = NetTrack(
         NetUris.of("subsonic", id), title, artist, duration * 1000L, server.coverUrl(coverArt), album,
         artistId = artistId, albumId = albumId, year = year ?: 0, genre = genre, trackNumber = track ?: 0,
+        explicit = explicitStatus == "explicit",
     )
 
     // playlist, artist, song, similar ("getSimilarSongs2"), link: likewise.
@@ -413,6 +435,17 @@ outside, it must be `https`.
 
 - Build and install `sample/` (`./gradlew :sample:installDebug` in this repository) beside
   Axtra MP to see the host's side with a plugin known to work: approval, its sheet, its folder.
+  Each part of the contract has a case in it, reached by a search in its folder, by its URI, or by the call itself:
+
+  | Case | What it shows |
+  |---|---|
+  | `First`, `Second`, `Third` | Song details, Artist › and Album ›; lyrics timed by word (`sample:1`) and plain (`sample:2`); the explicit mark (`sample:3`); a loudness of -9 LUFS on their streams |
+  | `similar`, `feed` | Songs like one, and the feed (songs 2 and 3) |
+  | playlist `big-<n>` | A reply of n songs, past what one Bundle carries (the pipe) |
+  | `sample:auth-<host>:<port>` | A stream that needs a header, from a home-network server |
+  | search `seg-<form>@<host>:<port>` | A song as segments from a home-network server: `hls-fmp4`, `hls-ts`, `dash`, and `hls-locked` (refused) |
+  | search `slow`, `crash`, `foreign` | A call over its time, one that throws, and songs of another source with a picture on the phone (all refused) |
+
 - Call your provider directly; the args go in `--arg`:
 
       adb shell "content call --uri content://<your.authority> --method search --arg '{\"query\":\"x\",\"kind\":\"SONGS\"}'"
