@@ -2,11 +2,14 @@ package frb.axtra.network
 
 import android.content.Context
 import android.os.Bundle
+import android.os.ParcelFileDescriptor
 import kotlinx.coroutines.TimeoutCancellationException
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeout
 import org.json.JSONArray
 import org.json.JSONObject
+import java.io.ByteArrayOutputStream
+import java.io.FileInputStream
 import java.io.IOException
 import java.util.concurrent.Executors
 import java.util.concurrent.atomic.AtomicInteger
@@ -54,11 +57,22 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
 
     override suspend fun stream(uri: String) = call(NetworkWire.STREAM, JSONObject().put("uri", uri), SHORT_MS) { v ->
         val s = NetworkWire.stream(v as JSONObject)
-        s.copy(uri = Web.media(s.uri) ?: throw IOException("${info.label} gave no web address to play"))
+        s.copy(
+            uri = Web.media(s.uri) ?: throw IOException("${info.label} gave no web address to play"),
+            headers = checked(s.headers),
+            // Anything outside what a mastered song measures is a unit mistaken, not a loud song.
+            loudnessLufs = s.loudnessLufs?.takeIf { it in -70f..0f },
+        )
     }
 
     override suspend fun link(text: String): NetLink? = call(NetworkWire.LINK, JSONObject().put("text", text), SHORT_MS) { v ->
         (v as? JSONObject)?.let(NetworkWire::link)?.takeUnless { it is NetLink.Song && !owns(it.uri) }
+    }
+
+    /** Throws like every call; a plugin built before lyrics throws too, as for a call it does not know. */
+    override suspend fun lyrics(uri: String): NetLyrics? = call(NetworkWire.LYRICS, JSONObject().put("uri", uri), SHORT_MS) { v ->
+        (v as? JSONObject)?.let(NetworkWire::lyrics)?.takeIf { it.text.isNotBlank() && it.text.length <= MAX_LYRICS }
+            ?.let { it.copy(credit = it.credit?.take(MAX_TEXT)) }
     }
 
     private fun owns(uri: String) = NetUris.schemeOf(uri) == info.scheme
@@ -67,7 +81,22 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
     private fun checked(t: NetTrack): NetTrack? = t.takeIf { owns(it.uri) && it.uri.length <= MAX_TEXT }?.copy(
         title = t.title.take(MAX_TEXT), artist = t.artist?.take(MAX_TEXT), album = t.album?.take(MAX_TEXT),
         thumbnail = Web.picture(t.thumbnail),
+        artistId = t.artistId?.takeIf { it.length <= MAX_TEXT }, albumId = t.albumId?.takeIf { it.length <= MAX_TEXT },
+        year = t.year.takeIf { it in 1000..9999 } ?: 0, genre = t.genre?.take(MAX_TEXT),
+        trackNumber = t.trackNumber.takeIf { it in 1..9999 } ?: 0,
     )
+
+    /**
+     * Headers a plugin may add to its stream: names as HTTP spells them, values on one line, none
+     * of those that steer the transfer, where a wrong one would break seeking or the cache.
+     */
+    private fun checked(headers: Map<String, String>): Map<String, String> = headers.entries
+        .filter { (name, value) ->
+            name.matches(HEADER_NAME) && name.lowercase() !in TRANSFER_HEADERS &&
+                value.length <= MAX_HEADER && value.none { it == '\r' || it == '\n' }
+        }
+        .take(MAX_HEADERS)
+        .associate { it.key to it.value }
 
     private fun checked(l: NetList) = l.copy(
         title = l.title.take(MAX_TEXT), author = l.author?.take(MAX_TEXT),
@@ -119,22 +148,45 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         // A stable reference would take the app's process down with the plugin's.
         val client = resolver.acquireUnstableContentProviderClient(info.authority)
             ?: throw IOException("${info.label} is not installed")
-        val out = try {
-            client.call(method, null, Bundle().apply { putString(NetworkWire.KEY_ARGS, args.toString()) })
-        } catch (e: Exception) {
-            throw IOException("${info.label} stopped answering", e)
-        } finally {
-            client.close()
-        } ?: throw IOException("${info.label} answered nothing")
+        val (read, write) = ParcelFileDescriptor.createPipe()
         try {
+            val out = try {
+                client.call(method, null, Bundle().apply {
+                    putString(NetworkWire.KEY_ARGS, args.toString())
+                    putParcelable(NetworkWire.KEY_PIPE, write)
+                })
+            } catch (e: Exception) {
+                throw IOException("${info.label} stopped answering", e)
+            } finally {
+                client.close()
+                // The plugin holds its own copy: once it closes that, the pipe's read ends.
+                write.close()
+            } ?: throw IOException("${info.label} answered nothing")
             out.getString(NetworkWire.KEY_ERROR)?.let { throw IOException("${info.label}: ${it.take(MAX_TEXT)}") }
-            val result = out.getString(NetworkWire.KEY_RESULT) ?: throw IOException("${info.label} answered nothing")
+            val result = if (out.getBoolean(NetworkWire.KEY_PIPED)) readPipe(read)
+                else out.getString(NetworkWire.KEY_RESULT) ?: throw IOException("${info.label} answered nothing")
             return JSONObject(result).opt("v").takeUnless { it == JSONObject.NULL }
         } catch (e: IOException) {
             throw e
         } catch (e: Exception) {
             throw IOException("${info.label} answered what this app cannot read", e)
+        } finally {
+            read.close()
         }
+    }
+
+    /** A reply sent by pipe ([NetworkWire.KEY_PIPE]), up to [MAX_PIPED_BYTES]. */
+    private fun readPipe(read: ParcelFileDescriptor): String {
+        val bytes = ByteArrayOutputStream()
+        val buffer = ByteArray(64 * 1024)
+        val input = FileInputStream(read.fileDescriptor)
+        while (true) {
+            val n = input.read(buffer)
+            if (n < 0) break
+            if (bytes.size() + n > MAX_PIPED_BYTES) throw IOException("${info.label} answered more than ${MAX_PIPED_BYTES shr 20} MB")
+            bytes.write(buffer, 0, n)
+        }
+        return bytes.toString(Charsets.UTF_8.name())
     }
 
     private companion object {
@@ -144,6 +196,17 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val MAX_ROWS = 200
         const val MAX_LIST = 5_000
         const val MAX_TEXT = 500
+        /** A long song's Enhanced LRC runs to some 20 000 characters. */
+        const val MAX_LYRICS = 200_000
+        const val MAX_HEADERS = 16
+        const val MAX_HEADER = 4096
+        val HEADER_NAME = Regex("[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}")
+        val TRANSFER_HEADERS = setOf(
+            "host", "range", "if-range", "content-length", "transfer-encoding", "connection", "upgrade",
+            "te", "trailer", "keep-alive", "proxy-connection", "accept-encoding", "expect",
+        )
+        // 5000 songs of YouTube-like rows run to about 2.5 MB.
+        const val MAX_PIPED_BYTES = 16 shl 20
 
         // Threads for calls into plugins; idle ones end, so a quiet app holds none.
         val CALLS = Executors.newCachedThreadPool { r -> Thread(r, "network-source").apply { isDaemon = true } }

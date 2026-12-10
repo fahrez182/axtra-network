@@ -37,6 +37,10 @@ interface BlockingNetworkSource {
     /** What [text] points at, or null when it is no link of this source (then it is a search). */
     @Throws(IOException::class)
     fun link(text: String): NetLink?
+
+    /** The words of [uri], or null when the source has none (the app then looks elsewhere). */
+    @Throws(IOException::class)
+    fun lyrics(uri: String): NetLyrics? = null
 }
 
 /** [source] as a [NetworkSource]; off the caller's thread, should one call it from a coroutine on the main one. */
@@ -50,4 +54,5 @@ internal class BlockingAdapter(private val source: BlockingNetworkSource) : Netw
     override suspend fun similar(uri: String) = io { source.similar(uri) }
     override suspend fun stream(uri: String) = io { source.stream(uri) }
     override suspend fun link(text: String) = io { source.link(text) }
+    override suspend fun lyrics(uri: String) = io { source.lyrics(uri) }
 }

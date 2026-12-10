@@ -1,8 +1,10 @@
 package frb.axtra.network.sample
 
+import frb.axtra.network.NetArtist
 import frb.axtra.network.NetKind
 import frb.axtra.network.NetLink
 import frb.axtra.network.NetList
+import frb.axtra.network.NetLyrics
 import frb.axtra.network.NetResult
 import frb.axtra.network.NetStream
 import frb.axtra.network.NetTrack
@@ -17,17 +19,23 @@ class SampleSourceProvider : NetworkSourceProvider() {
 }
 
 /**
- * Three songs and one playlist. Some queries misbehave on purpose, as a careless or hostile plugin
- * might, so the app's defences can be seen working:
+ * Three songs on one album by one artist, and one playlist. Some queries misbehave on purpose,
+ * as a careless or hostile plugin might, so the app's defences can be seen working:
  * `slow` never answers in time, `crash` throws, `foreign` answers songs of another source and
- * pictures on the phone's own storage; the song `sample:local` streams from a file on the phone.
+ * pictures on the phone's own storage; the song `sample:local` streams from a file on the phone;
+ * the playlist `big-<n>` holds n songs shaped like YouTube Music's, to find how many one reply carries;
+ * the song `sample:auth-<host>:<port>` streams from a server that needs a header. Songs 1 and 2
+ * have lyrics (timed words, plain lines), 3 is marked explicit, and the example streams name a loudness.
  */
 private class SampleSource : NetworkSource {
 
-    private fun song(id: String, title: String) =
-        NetTrack(NetUris.of(SCHEME, id), title, "Sample Artist", 180_000, "https://example.com/cover/$id.jpg")
+    private fun song(id: String, title: String, number: Int = 0) = NetTrack(
+        NetUris.of(SCHEME, id), title, "Sample Artist", 180_000, "https://example.com/cover/$id.jpg",
+        album = "Sample Album", artistId = ARTIST, albumId = ALBUM, year = 2024, genre = "Sample", trackNumber = number,
+    )
 
-    private val songs = listOf(song("1", "First"), song("2", "Second"), song("3", "Third"))
+    // Third is marked explicit, to see the mark.
+    private val songs = listOf(song("1", "First", 1), song("2", "Second", 2), song("3", "Third", 3).copy(explicit = true))
 
     override suspend fun search(query: String, kind: NetKind): List<NetResult> = when (query) {
         "slow" -> { delay(120_000); emptyList() }
@@ -42,15 +50,47 @@ private class SampleSource : NetworkSource {
         }
     }
 
-    override suspend fun playlist(id: String) = NetList(id, "Sample playlist", "Sample Artist", songs)
-    override suspend fun album(id: String): NetList = throw IOException("no albums here")
-    override suspend fun artist(id: String) = throw IOException("no artists here")
+    override suspend fun playlist(id: String) = id.removePrefix("big-").toIntOrNull()?.let { n ->
+        NetList(id, "Big playlist", "Sample Artist", List(n) { i ->
+            NetTrack(
+                NetUris.of(SCHEME, "big$i"), "A song title of usual length $i", "Some Artist, Another Artist", 215_000,
+                // YouTube Music's artwork addresses run to about 140 characters.
+                "https://lh3.googleusercontent.com/${"a".repeat(90)}$i=w544-h544-l90-rj", "An Album Name of Usual Length",
+            )
+        })
+    } ?: NetList(id, "Sample playlist", "Sample Artist", songs)
+
+    override suspend fun album(id: String): NetList =
+        if (id == ALBUM) NetList(id, "Sample Album", "Sample Artist", songs, NetList.Kind.ALBUM) else throw IOException("no album $id")
+
+    override suspend fun artist(id: String) = if (id == ARTIST) NetArtist(
+        id, "Sample Artist", null, songs, allSongs = null,
+        albums = listOf(NetResult.Album(ALBUM, "Sample Album", "2024", null)),
+    ) else throw IOException("no artist $id")
+
     override suspend fun song(uri: String) = songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
 
-    override suspend fun stream(uri: String) = when (NetUris.idOf(uri)) {
-        "local" -> NetStream("file:///sdcard/Music/song.flac", "audio/flac", 0, 0, 3600)
-        else -> NetStream("https://example.com/audio/${NetUris.idOf(uri)}.mp3", "audio/mpeg", 128_000, 0, 3600)
+    override suspend fun stream(uri: String): NetStream {
+        val id = NetUris.idOf(uri).orEmpty()
+        return when {
+            id == "local" -> NetStream("file:///sdcard/Music/song.flac", "audio/flac", 0, 0, 3600)
+            // auth-<host>:<port>: a server on the home network that answers only with this header.
+            // The Range header is one the app must drop.
+            id.startsWith("auth-") -> NetStream(
+                "http://${id.removePrefix("auth-")}/song.wav", "audio/wav", 0, 0, 3600,
+                mapOf("Authorization" to "Bearer sample-token", "Range" to "bytes=5-"),
+            )
+            // A loudness the app can use before it measures (it cannot: example.com has no song).
+            else -> NetStream("https://example.com/audio/$id.mp3", "audio/mpeg", 128_000, 0, 3600, loudnessLufs = -9f)
+        }
+    }
+
+    /** First has timed words, Second plain ones, Third none (the app then asks LRCLIB). */
+    override suspend fun lyrics(uri: String): NetLyrics? = when (NetUris.idOf(uri)) {
+        "1" -> NetLyrics("[00:00.50]<00:00.50>First <00:01.20>line <00:02.00>sung\n[00:04.00]<00:04.00>Second <00:04.80>line", "Sample lyrics")
+        "2" -> NetLyrics("A plain line\nAnother plain line")
+        else -> null
     }
 
     override suspend fun link(text: String): NetLink? =
@@ -58,5 +98,7 @@ private class SampleSource : NetworkSource {
 
     companion object {
         const val SCHEME = "sample"
+        const val ARTIST = "a1"
+        const val ALBUM = "b1"
     }
 }

@@ -1,6 +1,8 @@
 # Writing a network source plugin for Axtra MP
 
-> Protocol 1, SDK 1.0.0. What changes later changes by the rules under "Versions, without writing one".
+> Protocol 1, SDK 0.1.0. While the SDK is 0.x its Kotlin API may still change between minor
+> versions (rebuild against the new one); the wire and the protocol change only by the rules
+> under "Versions, without writing one", so a plugin already installed keeps working.
 
 A plugin is an Android app that lets Axtra MP search a music service and play its songs: a music
 server you run yourself, a cloud folder, a catalogue. Axtra lists it in the **Network** tab, plays
@@ -32,8 +34,8 @@ that on for this plugin.
 
 1. Create an Android application module (minSdk 28) and add the SDK from JitPack:
    `maven("https://jitpack.io")` among your repositories, then
-   `implementation("com.github.fahrez182:axtra-network:1.0.0")` (in Groovy:
-   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:1.0.0'`).
+   `implementation("com.github.fahrez182:axtra-network:0.1.0")` (in Groovy:
+   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:0.1.0'`).
 2. Implement `NetworkSource` (Kotlin, with `suspend` calls) or `BlockingNetworkSource` (Java,
    or any code that blocks; see [In Java](#in-java)).
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.
@@ -223,6 +225,29 @@ Axtra stores the URI in the Library and asks for a playable URL only when the so
 URI must stay valid for as long as the song exists on your side. Songs with another scheme are
 dropped.
 
+### What a song says
+
+`NetTrack` needs `uri`, `title` and `durationMs`; the rest is optional, and what you leave out is
+simply not shown. Axtra shows the song's info sheet from `song(uri)`, so answer it fully there even
+when search results carry less.
+
+| Field | Shown as |
+|---|---|
+| `artist`, `album`, `thumbnail` | The song's lines and cover everywhere. |
+| `artistId`, `albumId` | Artist › and Album › in the info sheet: they open `artist(id)` and `album(id)` in your folder. Give them only when those calls answer for that id. |
+| `year`, `genre`, `trackNumber` | Rows of the info sheet. `0` or `null`: no row. |
+| `explicit` | A small mark beside the song, and a row in its info. Nothing is hidden by it. |
+
+### Lyrics
+
+`lyrics(uri)` answers the song's words as LRC: lines stamped `[mm:ss.xx]` follow the song, and
+`<mm:ss.xx>` before each word (Enhanced LRC) fills it as it is sung; lines without stamps show as
+plain text. `credit` names who the words come from, when you must say so; Axtra shows it after
+your source's name. Axtra asks you first, before any lyrics site, and waits 5 seconds: timed words
+of yours are shown as they are; plain ones stand in only until a timed version is found elsewhere.
+Answer `null` when you have none.
+
+
 ### Calls
 
 | Call | Answer | Notes |
@@ -234,6 +259,7 @@ dropped.
 | `similar(uri)` | `List<NetTrack>` | Songs like this one, itself left out. An empty list is fine. |
 | `stream(uri)` | `NetStream` | Where the bytes are now. See below. |
 | `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. |
+| `lyrics(uri)` | `NetLyrics?` | Optional (the default answers `null`). LRC text; see below. |
 
 ### Streams
 
@@ -245,8 +271,17 @@ dropped.
   by range.
 - valid for `expiresInSec`; Axtra asks again after it (at most once an hour otherwise).
 
-Put any token the server needs in the URL itself (Axtra sends no headers of yours). The
-`mimeType` is a hint (`audio/flac`, `audio/mpeg`, `audio/mp4`, …); Axtra reads the container.
+A server that wants a sign-in in the request names it in `headers` (`Authorization`, a cookie, a
+`User-Agent`): Axtra sends them with every request for that stream, its own reads of the song
+(waveform, loudness, a shared clip) included. At most 16, each value under 4096 characters without
+line breaks; headers that shape the transfer itself (`Host`, `Range`, `Content-Length`,
+`Transfer-Encoding`, `Connection`, `Accept-Encoding` and the like) are Axtra's and dropped. A token
+in the URL works too. The `mimeType` is a hint (`audio/flac`, `audio/mpeg`, `audio/mp4`, …);
+Axtra reads the container.
+
+`loudnessLufs` names the stream's integrated loudness (EBU R 128), when you know it; from
+ReplayGain it is `-18 - trackGainDb`. Axtra matches volume by it from the first second, until it
+has measured the song itself; values outside -70…0 are taken for a unit mistaken and ignored.
 
 A song heard through is kept in Axtra's cache and plays again without asking you.
 
@@ -263,7 +298,7 @@ A song heard through is kept in Axtra's cache and plays again without asking you
 | Calls waiting at once, per plugin | 4; more are refused until one answers |
 | Rows per answer | 200 (a list: 5000 songs) |
 | Text fields | 500 characters |
-| One reply | under ~1 MB (Android's binder limit) |
+| One reply | 16 MB; past ~200 000 characters it crosses by pipe when the app offers one, else under ~1 MB (Android's binder limit) |
 
 A call over its time is given up: the listener sees the source as unreachable. Your thread keeps
 running until it ends, so let blocking calls time out on your side too.
@@ -325,12 +360,15 @@ class SubsonicSource(private val server: Server) : NetworkSource {
     }
 
     override suspend fun stream(uri: String) = NetStream(
-        // The token travels in the URL: Axtra reads it with a plain HTTP client.
+        // Subsonic signs in by the URL; a server that wants a header names it in `headers`.
         uri = server.signedUrl("stream", "id" to NetUris.idOf(uri)!!, "format" to "raw"),
         mimeType = "audio/flac", bitrate = 0, contentLength = -1, expiresInSec = 3600,
     )
 
-    private fun Song.toTrack() = NetTrack(NetUris.of("subsonic", id), title, artist, duration * 1000L, server.coverUrl(coverArt), album)
+    private fun Song.toTrack() = NetTrack(
+        NetUris.of("subsonic", id), title, artist, duration * 1000L, server.coverUrl(coverArt), album,
+        artistId = artistId, albumId = albumId, year = year ?: 0, genre = genre, trackNumber = track ?: 0,
+    )
 
     // playlist, artist, song, similar ("getSimilarSongs2"), link: likewise.
 }
@@ -361,13 +399,21 @@ The reply Bundle holds `protocol` (int) and either `result` (a JSON object `{"v"
 | `playlist`, `album`, `artist` | `{id}` | `list`, `list`, `artist` |
 | `song`, `similar`, `stream` | `{uri}` | `track`, `[track]`, `stream` |
 | `link` | `{text}` | `link` or `null` |
+| `lyrics` | `{uri}` | `{text, credit?}` or `null` |
 
-- `track`: `{uri, title, artist?, durationMs, thumbnail?, album?}`
+- `track`: `{uri, title, artist?, durationMs, thumbnail?, album?, artistId?, albumId?, year?, genre?, trackNumber?, explicit?}`
 - `result`: `{type: "song", track}` or `{type: "artist"|"album"|"playlist", id, title, caption?, thumbnail?}`
 - `list`: `{id, title, author?, kind: "PLAYLIST"|"ALBUM", tracks: [track]}`
 - `artist`: `{id, name, thumbnail?, songs: [track], allSongs?, albums: [result]}`
-- `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec}`
+- `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec, headers?: {name: value}, loudnessLufs?}`
 - `link`: `{type: "song", uri, playlistId?}` or `{type: "playlist"|"album"|"artist", id}`
 
 Unknown fields are ignored and unknown result types are skipped, so later protocols can add to
 them without breaking older apps.
+
+A reply too big for the Bundle: the app puts the write end of a pipe in
+`extras["pipe"]` (a `ParcelFileDescriptor`). A reply whose JSON is over 200 000 characters is
+written there as UTF-8 and the pipe closed; the Bundle then holds `piped: true` in place of
+`result`. Binder carries a reply in a buffer of about 1 MB, and a playlist of ~1750 songs with
+artwork already overflowed it. Either side may ignore the pipe: an app that sends none gets
+`result`, and a plugin that does not know it answers `result`.

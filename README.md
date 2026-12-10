@@ -38,7 +38,7 @@ dependencyResolutionManagement {
 
 // your plugin's build.gradle.kts
 dependencies {
-    implementation("com.github.fahrez182:axtra-network:1.0.0")
+    implementation("com.github.fahrez182:axtra-network:0.1.0")
 }
 ```
 
@@ -54,7 +54,7 @@ dependencyResolutionManagement {
 }
 
 dependencies {
-    implementation 'com.github.fahrez182:axtra-network:1.0.0'
+    implementation 'com.github.fahrez182:axtra-network:0.1.0'
 }
 ```
 
@@ -69,13 +69,13 @@ described in `docs/plugin-guide.md`.
 On its own, with JDK 17 or newer:
 
     ./gradlew :contract:testDebugUnitTest :sample:assembleDebug
-    ./gradlew :contract:publishToMavenLocal   # VERSION=1.0.0 for a numbered local copy
+    ./gradlew :contract:publishToMavenLocal   # VERSION=0.1.0 for a numbered local copy
 
 Inside an Axtra MP checkout it is the `network/` submodule, built as `:network:contract` and
 `:network:sample` with the app.
 
 ## Releasing
-Tag a commit (`1.0.0`) and push the tag: JitPack builds `:contract` from it (`jitpack.yml`) on
+Tag a commit (`0.1.0`) and push the tag: JitPack builds `:contract` from it (`jitpack.yml`) on
 the first request for that version. Raise `NetworkWire.PROTOCOL` only when the wire changes; a
 tag alone is not a new protocol.
 

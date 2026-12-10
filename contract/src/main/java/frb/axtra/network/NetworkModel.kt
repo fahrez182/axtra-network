@@ -26,6 +26,12 @@ object NetUris {
  * @param uri its catalog URI: stable, kept in the Library, and played through its source. The URL
  *   that actually serves it may expire, so it is asked for only when the song starts ([NetworkSource.stream]).
  * @param album the release it belongs to, when the source knows it.
+ * @param artistId the source's id for [NetworkSource.artist], so the app can open the artist's page.
+ * @param albumId the source's id for [NetworkSource.album], so the app can open the release.
+ * @param year the year of release, 0 when unknown.
+ * @param genre as the source names it.
+ * @param trackNumber its place on [album], from 1; 0 when unknown.
+ * @param explicit the source marks its words as explicit; the app shows a mark, and hides nothing.
  */
 data class NetTrack @JvmOverloads constructor(
     val uri: String,
@@ -34,6 +40,12 @@ data class NetTrack @JvmOverloads constructor(
     val durationMs: Long,
     val thumbnail: String?,
     val album: String? = null,
+    val artistId: String? = null,
+    val albumId: String? = null,
+    val year: Int = 0,
+    val genre: String? = null,
+    val trackNumber: Int = 0,
+    val explicit: Boolean = false,
 ) {
     /** The source's own id: the Library's `sourceKey`. */
     val id: String get() = NetUris.idOf(uri) ?: uri
@@ -89,15 +101,35 @@ sealed interface NetLink {
  *
  * @param uri a URL any HTTP client can read with ranges, so the app's own player, cache and
  *   audio path stay in charge of the sound.
+ * @param bitrate in bits per second (YouTube's `bitrate`, Media3's `Format.bitrate`); 0 when
+ *   unknown. Shown beside a lossy song's codec when its container names none.
  * @param expiresInSec how long [uri] is said to stay valid.
+ * @param headers sent with every request for [uri] and nothing else, as a service that signs in
+ *   by header asks (`Authorization: Bearer ...`). Headers that steer the transfer are dropped by
+ *   the app (`Host`, `Range`, `Content-Length` and the like): ranges and caching stay its own.
+ *   Casting to a Chromecast fetches [uri] without them.
+ * @param loudnessLufs the integrated loudness of what [uri] serves, in LUFS (EBU R 128), when the
+ *   source knows it; null when not. The app matches volume by it until it has measured the song
+ *   itself, so a song is matched from its first second. From ReplayGain: `-18 - trackGainDb`.
  */
-data class NetStream(
+data class NetStream @JvmOverloads constructor(
     val uri: String,
     val mimeType: String,
     val bitrate: Int,
     val contentLength: Long,
     val expiresInSec: Long,
+    val headers: Map<String, String> = emptyMap(),
+    val loudnessLufs: Float? = null,
 )
+
+/**
+ * A song's words as its source has them.
+ *
+ * @param text LRC: lines stamped `[mm:ss.xx]` follow the song, and `<mm:ss.xx>` before each word
+ *   (Enhanced LRC) fills it as it is sung; lines without stamps show as plain text.
+ * @param credit who the words come from, when the source must say so; shown beside them.
+ */
+data class NetLyrics @JvmOverloads constructor(val text: String, val credit: String? = null)
 
 /**
  * What the app knows of an installed source without starting it: read from the plugin's
@@ -143,6 +175,9 @@ interface NetworkSource {
 
     /** What [text] points at, or null when it is no link of this source (then it is a search). */
     suspend fun link(text: String): NetLink?
+
+    /** The words of [uri], or null when the source has none (the app then looks elsewhere). */
+    suspend fun lyrics(uri: String): NetLyrics? = null
 }
 
 /** Reads [list] again, by the call its kind needs. */

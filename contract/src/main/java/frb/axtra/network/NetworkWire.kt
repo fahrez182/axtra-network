@@ -17,6 +17,20 @@ internal object NetworkWire {
     const val KEY_RESULT = "result"
     const val KEY_ERROR = "error"
 
+    /**
+     * A reply too big for one Bundle crosses by pipe: Binder carries a reply in a buffer of about
+     * 1 MB the process shares, and a playlist of ~1600 YouTube-like songs already filled it
+     * (2026-12-10). The app sends the write end of a pipe under [KEY_PIPE]; a plugin whose reply
+     * is over [BUNDLE_MAX_CHARS] writes it there as UTF-8, closes it, and answers [KEY_PIPED].
+     * Either side may be the older: an app that sends no pipe gets the Bundle, a plugin that
+     * ignores the pipe answers in the Bundle. So no new protocol number.
+     */
+    const val KEY_PIPE = "pipe"
+    const val KEY_PIPED = "piped"
+
+    /** Well under the buffer: strings travel as UTF-16, and other calls share it. */
+    const val BUNDLE_MAX_CHARS = 200_000
+
     const val SEARCH = "search"
     const val PLAYLIST = "playlist"
     const val ALBUM = "album"
@@ -25,6 +39,7 @@ internal object NetworkWire {
     const val SIMILAR = "similar"
     const val STREAM = "stream"
     const val LINK = "link"
+    const val LYRICS = "lyrics"
 
     /** Runs [method] on [source]; the plugin side of every call. */
     suspend fun serve(source: NetworkSource, method: String, args: JSONObject): Any = when (method) {
@@ -36,12 +51,16 @@ internal object NetworkWire {
         SIMILAR -> JSONArray(source.similar(args.getString("uri")).map(::track))
         STREAM -> stream(source.stream(args.getString("uri")))
         LINK -> source.link(args.getString("text"))?.let(::link) ?: JSONObject.NULL
+        LYRICS -> source.lyrics(args.getString("uri"))?.let { JSONObject().put("text", it.text).put("credit", it.credit.orNull()) } ?: JSONObject.NULL
         else -> throw UnsupportedOperationException("unknown call $method")
     }
 
     fun track(t: NetTrack) = JSONObject()
         .put("uri", t.uri).put("title", t.title).put("artist", t.artist.orNull())
         .put("durationMs", t.durationMs).put("thumbnail", t.thumbnail.orNull()).put("album", t.album.orNull())
+        .put("artistId", t.artistId.orNull()).put("albumId", t.albumId.orNull())
+        .put("year", t.year).put("genre", t.genre.orNull()).put("trackNumber", t.trackNumber)
+        .put("explicit", t.explicit)
 
     fun track(o: JSONObject) = NetTrack(
         uri = o.getString("uri"),
@@ -50,6 +69,12 @@ internal object NetworkWire {
         durationMs = o.optLong("durationMs"),
         thumbnail = o.text("thumbnail"),
         album = o.text("album"),
+        artistId = o.text("artistId"),
+        albumId = o.text("albumId"),
+        year = o.optInt("year"),
+        genre = o.text("genre"),
+        trackNumber = o.optInt("trackNumber"),
+        explicit = o.optBoolean("explicit"),
     )
 
     fun tracks(a: JSONArray) = (0 until a.length()).map { track(a.getJSONObject(it)) }
@@ -105,6 +130,8 @@ internal object NetworkWire {
     fun stream(s: NetStream) = JSONObject()
         .put("uri", s.uri).put("mimeType", s.mimeType).put("bitrate", s.bitrate)
         .put("contentLength", s.contentLength).put("expiresInSec", s.expiresInSec)
+        .put("headers", JSONObject(s.headers))
+        .put("loudnessLufs", s.loudnessLufs?.toDouble().let { it ?: JSONObject.NULL })
 
     fun stream(o: JSONObject) = NetStream(
         uri = o.getString("uri"),
@@ -112,7 +139,11 @@ internal object NetworkWire {
         bitrate = o.optInt("bitrate"),
         contentLength = o.optLong("contentLength", -1),
         expiresInSec = o.optLong("expiresInSec"),
+        headers = o.optJSONObject("headers")?.let { h -> h.keys().asSequence().associateWith { h.optString(it) } }.orEmpty(),
+        loudnessLufs = if (o.isNull("loudnessLufs")) null else o.optDouble("loudnessLufs").toFloat(),
     )
+
+    fun lyrics(o: JSONObject) = NetLyrics(o.optString("text"), o.text("credit"))
 
     fun link(l: NetLink): JSONObject = when (l) {
         is NetLink.Song -> JSONObject().put("type", "song").put("uri", l.uri).put("playlistId", l.playlistId.orNull())
