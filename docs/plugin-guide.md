@@ -1,6 +1,6 @@
 # Writing a network source plugin for Axtra MP
 
-> SDK 0.1.0 (versionCode 10). While the SDK is 0.x its Kotlin API may still change between minor
+> SDK 0.2.0 (versionCode 20). While the SDK is 0.x its Kotlin API may still change between minor
 > versions (rebuild against the new one); the wire changes only by the rules under "Versions,
 > without writing one", so a plugin already installed keeps working.
 
@@ -304,6 +304,18 @@ their form (timed by word, by line, or plain). When your plain words were passed
 ones, it says so there, and the listener can choose yours for that song.
 Answer `null` when you have none.
 
+### Music video
+
+`video(uri, maxHeight)` answers the song's music video, at most `maxHeight` pixels high (360, 480
+or 720: the listener's choice of data). Axtra plays it muted behind the song as Now Playing's sky,
+so the song stays the sound: serve the picture alone if you can, it is less to fetch. Only the
+artist's own video: Axtra shows it without the listener picking it, so a lyric video, a live take
+or a fan's upload is no answer. Answer `null` when there is none.
+
+Axtra asks only while the listener has music videos on, or has the song's sheet open (to offer
+the switch), and keeps your answer until `expiresInSec` (a `null` for half an hour). It follows the
+song's clock: a longer video is cut, a shorter one loops. Since 0.2.0; an app on 0.1.0 never asks.
+
 ### Feed
 
 `feed()` answers the songs your service would offer this listener now: its home page, flattened
@@ -327,6 +339,7 @@ was kept. An empty list is fine; so is not writing it at all.
 | `stream(uri)` | `NetStream` | Where the bytes are now. Asked once per song while `expiresInSec` holds (at most an hour), and again if the URL is refused early (401, 403, 410). See below. |
 | `link(text)` | `NetLink?` | What pasted text points at, as your own links read; `null` when it is not yours. Asked only of text shaped like a link: no spaces, and a `/` or `:` in it. |
 | `lyrics(uri)` | `NetLyrics?` | Optional (the default answers `null`). LRC text; see above. |
+| `video(uri, maxHeight)` | `NetVideo?` | Optional (the default answers `null`). The song's own music video; see above. |
 | `feed()` | `List<NetTrack>` | Optional (the default answers none). Candidates for the mood mix; see above. |
 
 ### Streams
@@ -385,7 +398,7 @@ A song heard through is kept in Axtra's cache and plays again without asking you
 | | Limit |
 |---|---|
 | `link`, `song`, `stream`, `lyrics` | 15 s to answer (lyrics: Axtra stops waiting after 5 s and shows what else it has) |
-| `search`, lists, artists, `similar`, `feed` | 30 s to answer |
+| `search`, lists, artists, `similar`, `feed`, `video` | 30 s to answer |
 | Calls waiting at once, per plugin | 4; more are refused until one answers |
 | Rows per answer | 200 (a list: 5000 songs) |
 | Text fields | 500 characters (lyrics: 200 000) |

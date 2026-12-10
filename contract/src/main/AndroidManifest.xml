@@ -21,7 +21,7 @@
          reads a plugin's, a plugin reads the app's, without starting either. It must equal
          NetworkSdk.VERSION_CODE and VERSION_NAME (SdkVersionTest). -->
     <application>
-        <meta-data android:name="frb.axtra.network.versionCode" android:value="10" />
-        <meta-data android:name="frb.axtra.network.versionName" android:value="0.1.0" />
+        <meta-data android:name="frb.axtra.network.versionCode" android:value="20" />
+        <meta-data android:name="frb.axtra.network.versionName" android:value="0.2.0" />
     </application>
 </manifest>

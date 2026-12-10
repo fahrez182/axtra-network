@@ -42,6 +42,9 @@ interface BlockingNetworkSource {
     @Throws(IOException::class)
     fun lyrics(uri: String): NetLyrics? = null
 
+    /** See [NetworkSource.video]. */
+    fun video(uri: String, maxHeight: Int): NetVideo? = null
+
     /** Songs the service would offer this listener now, as candidates; see [NetworkSource.feed]. */
     @Throws(IOException::class)
     fun feed(): List<NetTrack> = emptyList()
@@ -59,5 +62,6 @@ internal class BlockingAdapter(private val source: BlockingNetworkSource) : Netw
     override suspend fun stream(uri: String) = io { source.stream(uri) }
     override suspend fun link(text: String) = io { source.link(text) }
     override suspend fun lyrics(uri: String) = io { source.lyrics(uri) }
+    override suspend fun video(uri: String, maxHeight: Int) = io { source.video(uri, maxHeight) }
     override suspend fun feed() = io { source.feed() }
 }

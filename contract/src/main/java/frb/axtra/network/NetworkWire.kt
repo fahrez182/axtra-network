@@ -43,6 +43,7 @@ internal object NetworkWire {
     const val LINK = "link"
     const val LYRICS = "lyrics"
     const val FEED = "feed"
+    const val VIDEO = "video"
 
     /** Runs [method] on [source]; the plugin side of every call. */
     suspend fun serve(source: NetworkSource, method: String, args: JSONObject): Any = when (method) {
@@ -56,6 +57,7 @@ internal object NetworkWire {
         LINK -> source.link(args.getString("text"))?.let(::link) ?: JSONObject.NULL
         LYRICS -> source.lyrics(args.getString("uri"))?.let { JSONObject().put("text", it.text).put("credit", it.credit.orNull()) } ?: JSONObject.NULL
         FEED -> JSONArray(source.feed().map(::track))
+        VIDEO -> source.video(args.getString("uri"), args.optInt("maxHeight", 720))?.let(::video) ?: JSONObject.NULL
         else -> throw UnsupportedOperationException("unknown call $method")
     }
 
@@ -153,6 +155,18 @@ internal object NetworkWire {
     fun format(name: String): NetStream.Format? = NetStream.Format.entries.firstOrNull { it.name.equals(name, ignoreCase = true) }
 
     fun lyrics(o: JSONObject) = NetLyrics(o.optString("text"), o.text("credit"))
+
+    fun video(v: NetVideo) = JSONObject()
+        .put("stream", stream(v.stream)).put("title", v.title).put("durationMs", v.durationMs)
+        .put("thumbnail", v.thumbnail.orNull()).put("height", v.height)
+
+    fun video(o: JSONObject) = NetVideo(
+        stream = stream(o.getJSONObject("stream")),
+        title = o.optString("title"),
+        durationMs = o.optLong("durationMs"),
+        thumbnail = o.text("thumbnail"),
+        height = o.optInt("height"),
+    )
 
     fun link(l: NetLink): JSONObject = when (l) {
         is NetLink.Song -> JSONObject().put("type", "song").put("uri", l.uri).put("playlistId", l.playlistId.orNull())

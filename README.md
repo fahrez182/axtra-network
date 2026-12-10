@@ -22,8 +22,9 @@ let the player search a service and play its songs.
 Search (songs, albums, artists, playlists), lists and artist pages, a song's details (album,
 year, genre, track, explicit mark, links to its artist and album), songs like one, pasted links,
 and a stream to play: one file, or HLS or DASH segments, with headers for a sign-in and a loudness
-for volume matching. Optional: the song's lyrics (timed by line or by word), and a feed of songs
-the service would offer, which Axtra measures and judges itself as candidates for its mood mix.
+for volume matching. Optional: the song's lyrics (timed by line or by word), its music video
+(played muted as Now Playing's sky), and a feed of songs the service would offer, which Axtra
+measures and judges itself as candidates for its mood mix.
 
 What Axtra never does with a plugin: send back what the listener likes, skips or plays; let a
 service arrange Axtra's own screens; play a locked (DRM) stream.

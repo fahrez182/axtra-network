@@ -74,6 +74,23 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
             ?.let { it.copy(credit = it.credit?.take(MAX_TEXT)) }
     }
 
+    override suspend fun video(uri: String, maxHeight: Int): NetVideo? {
+        // A plugin built before the call would answer "unknown call": not asked at all.
+        if (info.sdkVersionCode < VIDEO_SINCE) return null
+        return call(NetworkWire.VIDEO, JSONObject().put("uri", uri).put("maxHeight", maxHeight), LIST_MS) { v ->
+            val video = (v as? JSONObject)?.let(NetworkWire::video) ?: return@call null
+            video.copy(
+                stream = video.stream.copy(
+                    uri = Web.media(video.stream.uri) ?: throw IOException("${info.label} gave no web address for the video"),
+                    headers = checked(video.stream.headers),
+                    loudnessLufs = null,
+                ),
+                title = video.title.take(MAX_TEXT),
+                thumbnail = Web.picture(video.thumbnail),
+            )
+        }
+    }
+
     override suspend fun feed(): List<NetTrack> =
         call(NetworkWire.FEED, JSONObject(), LIST_MS) { v -> NetworkWire.tracks(v as JSONArray).take(MAX_ROWS).mapNotNull(::checked) }
 
@@ -194,6 +211,8 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
 
     private companion object {
         const val SHORT_MS = 15_000L
+        /** [NetworkSdk.VERSION_CODE] of the release that added [NetworkSource.video]. */
+        const val VIDEO_SINCE = 20
         const val LIST_MS = 30_000L
         const val MAX_IN_FLIGHT = 4
         const val MAX_ROWS = 200

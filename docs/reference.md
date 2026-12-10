@@ -1,14 +1,14 @@
 # API reference
 
-SDK 0.1.0 (versionCode 10), package `frb.axtra.network`. Every public type a plugin uses. All of
-it is version code 10; what later releases add will be marked with the version code it came in. How to put them together is in the [guide](plugin-guide.md); what
+SDK 0.2.0 (versionCode 20), package `frb.axtra.network`. Every public type a plugin uses. All of
+it is version code 10 unless marked with the version code it came in (`video` and `NetVideo`: 20). How to put them together is in the [guide](plugin-guide.md); what
 goes wrong and why, in [Troubleshooting](troubleshooting.md).
 
 Types used only by the app (`NetworkSources`' instance, `NetworkSourceClient`, `NetPlugin`) are
 left out: a plugin never needs them.
 
 - [The source](#the-source): `NetworkSource`, `BlockingNetworkSource`, `NetworkSourceProvider`
-- [Models](#models): `NetTrack`, `NetResult`, `NetList`, `NetArtist`, `NetLink`, `NetStream`, `NetLyrics`, `NetKind`
+- [Models](#models): `NetTrack`, `NetResult`, `NetList`, `NetArtist`, `NetLink`, `NetStream`, `NetLyrics`, `NetVideo`, `NetKind`
 - [Helpers](#helpers): `NetUris`, `NetworkSources.blocking`, `load`
 - [Versions](#versions): `NetworkSdk`, `NetworkCaller`, `NetworkHost`
 - [Manifest](#manifest): actions and meta-data
@@ -31,6 +31,7 @@ The service, as Axtra asks it. Every call suspends and may throw; see [Errors](#
 | `suspend fun stream(uri: String): NetStream` | | 15 s |
 | `suspend fun link(text: String): NetLink?` | `null`: not a link of yours | 15 s |
 | `suspend fun lyrics(uri: String): NetLyrics?` | Default `null` | 15 s; shown if within 5 s |
+| `suspend fun video(uri: String, maxHeight: Int): NetVideo?` | Default `null`, since 0.2.0 | 30 s |
 | `suspend fun feed(): List<NetTrack>` | Default empty | 30 s |
 
 Extension: `suspend fun NetworkSource.load(list: NetList): NetList` reads a list again by the call
@@ -38,7 +39,7 @@ its `kind` needs.
 
 ### `BlockingNetworkSource` (Java, or code that blocks)
 
-The same calls as plain methods, each `throws IOException`. `lyrics` and `feed` have defaults
+The same calls as plain methods, each `throws IOException`. `lyrics`, `video` and `feed` have defaults
 (`null`, an empty list). Serve it with `NetworkSources.blocking(source)`, which runs each call on
 `Dispatchers.IO`.
 
@@ -125,6 +126,13 @@ What `link(text)` found. `sealed interface NetLink`:
 `NetLyrics(text: String, credit: String? = null)`. `text` is LRC: `[mm:ss.xx]` per line,
 `<mm:ss.xx>` per word (Enhanced LRC), or plain lines. At most 200 000 characters.
 
+### `NetVideo`
+
+`NetVideo(stream: NetStream, title: String, durationMs: Long = 0, thumbnail: String? = null, height: Int = 0)`.
+The song's music video, played muted: `stream` in any `NetStream.Format` (video only is best;
+`loudnessLufs` is ignored), `title` the video's own name, `height` what `stream` serves in pixels.
+Since 0.2.0.
+
 ### `NetKind`
 
 `SONGS`, `ARTISTS`, `ALBUMS`, `PLAYLISTS`: what a search is narrowed to. Axtra asks only the kinds
@@ -150,8 +158,8 @@ Wraps a blocking source for `createSource()`.
 
 | | |
 |---|---|
-| `const val VERSION_CODE: Int` | The name as a number, major × 100 + minor × 10 + patch: `10` in 0.1.0. |
-| `const val VERSION_NAME: String` | `"0.1.0"` |
+| `const val VERSION_CODE: Int` | The name as a number, major × 100 + minor × 10 + patch: `20` in 0.2.0. |
+| `const val VERSION_NAME: String` | `"0.2.0"` |
 
 Both are written into your APK by the SDK's manifest; you write neither.
 

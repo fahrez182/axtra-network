@@ -150,6 +150,26 @@ data class NetStream @JvmOverloads constructor(
 data class NetLyrics @JvmOverloads constructor(val text: String, val credit: String? = null)
 
 /**
+ * A song's music video, which the app plays muted behind the song: the song stays the sound,
+ * so the video's own audio is never played and need not be served.
+ *
+ * @param stream the video, in any of [NetStream.Format]'s forms; video only is best (less to
+ *   fetch). [NetStream.loudnessLufs] means nothing here.
+ * @param title the video's own name, shown so the listener knows what plays.
+ * @param durationMs the video's length, 0 when unknown. It may differ from the song's (an intro,
+ *   an ending): the app follows the song's clock and loops a shorter video.
+ * @param thumbnail a frame of the video, for the listener to recognise it.
+ * @param height the height in pixels of what [stream] serves, 0 when unknown.
+ */
+data class NetVideo @JvmOverloads constructor(
+    val stream: NetStream,
+    val title: String,
+    val durationMs: Long = 0,
+    val thumbnail: String? = null,
+    val height: Int = 0,
+)
+
+/**
  * What the app knows of an installed source without starting it: read from the plugin's
  * manifest, so the player and the covers can route catalog URIs at once.
  *
@@ -200,6 +220,13 @@ interface NetworkSource {
 
     /** The words of [uri], or null when the source has none (the app then looks elsewhere). */
     suspend fun lyrics(uri: String): NetLyrics? = null
+
+    /**
+     * The music video of [uri] at most [maxHeight] pixels high (the listener's choice of data),
+     * or null when the source has none. Only the artist's own video: a lyric video, a live take
+     * or a fan's upload is no answer, since the app shows it unasked. Since SDK 0.2.0.
+     */
+    suspend fun video(uri: String, maxHeight: Int): NetVideo? = null
 
     /**
      * Songs the service would offer this listener now (its home page, flattened), for an app with

@@ -6,6 +6,17 @@ optional on both sides, so a plugin and an app of any two versions keep working 
 without what the other lacks; only a plugin's own `minVersionCode` can make it need a newer app.
 While the SDK is 0.x its Kotlin API may still change between minor versions.
 
+## 0.2.0 (versionCode 20)
+
+### Calls
+- `video(uri, maxHeight)`: the song's music video (`NetVideo`), which the app plays muted behind
+  the song as its sky. Only the artist's own video; null when there is none. Optional: an app
+  does not ask a plugin built on 0.1.0, and a plugin on 0.2.0 is not asked by an older app.
+
+### A video (`NetVideo`)
+- The `stream` (a `NetStream`, video only is best), its `title`, `durationMs`, `thumbnail` and
+  `height`. The app follows the song's clock, so a video of another length is looped or cut.
+
 ## 0.1.0 (versionCode 10)
 
 The first release.
