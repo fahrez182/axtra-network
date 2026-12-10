@@ -9,6 +9,7 @@ import frb.axtra.network.NetResult
 import frb.axtra.network.NetStream
 import frb.axtra.network.NetTrack
 import frb.axtra.network.NetUris
+import frb.axtra.network.NetVideo
 import frb.axtra.network.NetworkCaller
 import frb.axtra.network.NetworkSource
 import frb.axtra.network.NetworkSourceProvider
@@ -29,6 +30,8 @@ class SampleSourceProvider : NetworkSourceProvider() {
  * have lyrics (timed words, plain lines), 3 is marked explicit, and the example streams name a loudness.
  * The song `sample:seg-<form>@<host>:<port>` (search the id) streams as segments from a server on the
  * home network: `hls-fmp4`, `hls-ts` and `hls-locked` (an `EXT-X-KEY`) as HLS, `dash` as DASH.
+ * The song `sample:video@<host>:<port>` (search the id) has a music video, `/video.mp4` on a
+ * home-network server; songs 1 to 3 have none.
  * The feed offers songs 2 and 3.
  */
 private class SampleSource : NetworkSource {
@@ -50,7 +53,8 @@ private class SampleSource : NetworkSource {
             NetResult.Song(NetTrack("other:9", "Not mine", null, 0, null)),
             NetResult.Song(song("4", "Fourth").copy(thumbnail = "file:///sdcard/Pictures/private.jpg")),
         )
-        else -> if (query.startsWith("seg-")) listOf(NetResult.Song(segmented(query))) else when (kind) {
+        else -> if (query.startsWith("seg-")) listOf(NetResult.Song(segmented(query)))
+        else if (query.startsWith("video@")) listOf(NetResult.Song(withVideo(query))) else when (kind) {
             NetKind.PLAYLISTS -> listOf(NetResult.Playlist("p1", "Sample playlist", "3 songs", null))
             else -> songs.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.map(NetResult::Song)
         }
@@ -77,9 +81,13 @@ private class SampleSource : NetworkSource {
     /** seg-<form>@<host>:<port>: one song sent as segments. */
     private fun segmented(id: String) = song(id, "Segmented " + id.removePrefix("seg-").substringBefore('@'))
 
+    /** video@<host>:<port>: a song whose music video is on that server. */
+    private fun withVideo(id: String) = song(id, "With a video")
+
     // sample:caller names the SDK version code of the app asking, as a plugin reads it to answer.
     override suspend fun song(uri: String) = if (NetUris.idOf(uri) == "caller") song("caller", "Caller ${NetworkCaller.versionCode()}")
         else NetUris.idOf(uri)?.takeIf { it.startsWith("seg-") }?.let(::segmented)
+        ?: NetUris.idOf(uri)?.takeIf { it.startsWith("video@") }?.let(::withVideo)
         ?: songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
 
@@ -110,6 +118,13 @@ private class SampleSource : NetworkSource {
         "1" -> NetLyrics("[00:00.50]<00:00.50>First <00:01.20>line <00:02.00>sung\n[00:04.00]<00:04.00>Second <00:04.80>line", "Sample lyrics")
         "2" -> NetLyrics("A plain line\nAnother plain line")
         else -> null
+    }
+
+    // One file read with ranges, so the app keeps it on disk; the same answer each time, so the
+    // kept copy is found again.
+    override suspend fun video(uri: String, maxHeight: Int): NetVideo? {
+        val server = NetUris.idOf(uri)?.takeIf { it.startsWith("video@") }?.substringAfter('@') ?: return null
+        return NetVideo(NetStream("http://$server/video.mp4", "video/mp4", 0, 0, 3600), "With a video (official)", height = maxHeight)
     }
 
     // What the service would offer now: candidates for the app to measure, nothing more.

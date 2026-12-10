@@ -49,8 +49,8 @@ plays counted.
 
 1. Create an Android application module (minSdk 28) and add the SDK from JitPack:
    `maven("https://jitpack.io")` among your repositories, then
-   `implementation("com.github.fahrez182:axtra-network:0.1.0")` (in Groovy:
-   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:0.1.0'`).
+   `implementation("com.github.fahrez182:axtra-network:0.2.0")` (in Groovy:
+   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:0.2.0'`).
 2. Implement `NetworkSource` (Kotlin, with `suspend` calls) or `BlockingNetworkSource` (Java,
    or any code that blocks; see [In Java](#in-java)).
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.
@@ -167,8 +167,8 @@ writes both into every APK built with it, the app's and yours (`frb.axtra.networ
 - **A plugin older than the app works.** The app asks it only for what its version code has, so
   it is never asked a call it does not know.
 - **Only you can make your plugin need a newer app**, when it cannot work without something new:
-  add `<meta-data android:name="frb.axtra.network.minVersionCode" android:value="11" />` to the
-  provider. An app older than that lists it as *Needs a newer Axtra MP*: it cannot be approved and
+  add `<meta-data android:name="frb.axtra.network.minVersionCode" android:value="20" />` to the
+  provider (20: your plugin is nothing without its videos). An app older than that lists it as *Needs a newer Axtra MP*: it cannot be approved and
   is never called; an approval it had is kept for when the app catches up. Leave it out and your
   plugin always works.
 - **Answer the app that asks.** Inside any call, `NetworkCaller.versionCode()` is the version code
@@ -184,7 +184,8 @@ writes both into every APK built with it, the app's and yours (`frb.axtra.networ
 
 | versionCode | versionName | Added |
 |---|---|---|
-| 10 | 0.1.0 | Everything in this guide |
+| 10 | 0.1.0 | Everything in this guide except below |
+| 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video |
 
 Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
@@ -315,6 +316,18 @@ or a fan's upload is no answer. Answer `null` when there is none.
 Axtra asks only while the listener has music videos on, or has the song's sheet open (to offer
 the switch), and keeps your answer until `expiresInSec` (a `null` for half an hour). It follows the
 song's clock: a longer video is cut, a shorter one loops. Since 0.2.0; an app on 0.1.0 never asks.
+
+A song on the phone can get a video from you too, if the listener lets you receive its titles: Axtra
+searches you for the same title and artist, then asks `video()` of the song it found. Which of your
+songs matched is remembered across runs (a "none" for a week), so a search that answers differently
+tomorrow does not change the video.
+
+Answer the same video for the same song each time, and keep your own choice if finding it costs
+you a search: Axtra keeps the video's bytes on disk (up to 500 MB, the least recently played let go
+first), filed under your song, the height and the file's length. The same file is read from disk
+the next time, even after your URL has expired; another video is fetched again. A video read as
+one file (`format` FILE) is kept; HLS and DASH are played but not kept. The same file is also what
+the listener can put behind a shared lyrics card, so a video of the artist's own matters there too.
 
 ### Feed
 
@@ -510,6 +523,7 @@ outside, it must be `https`.
   | playlist `big-<n>` | A reply of n songs, past what one Bundle carries (the pipe) |
   | `sample:auth-<host>:<port>` | A stream that needs a header, from a home-network server |
   | search `seg-<form>@<host>:<port>` | A song as segments from a home-network server: `hls-fmp4`, `hls-ts`, `dash`, and `hls-locked` (refused) |
+  | search `video@<host>:<port>` | A song with a music video: `/video.mp4` from a home-network server that answers byte ranges, behind Now Playing with music videos on, and on a shared lyrics card |
   | search `slow`, `crash`, `foreign` | A call over its time, one that throws, and songs of another source with a picture on the phone (all refused) |
 
 - Call your provider directly; the args go in `--arg`:
