@@ -37,8 +37,9 @@ enum class NetApproval {
  *
  * @param signer SHA-256 of its signing certificate, hex: what an approval is bound to.
  * @param approvedSigner the one approved before, when [approval] is [NetApproval.SIGNER_CHANGED].
- * @param sharesLocalTitles whether titles of songs on the phone may be sent to it, to find
- *   songs like them. Off until the listener turns it on.
+ * @param libraryAccess how far it may into the Library and playlists ([AxtraLibrary]); song
+ *   titles are named to it for Finds from [LibraryAccess.READ] on. [LibraryAccess.NONE] until
+ *   the listener chooses.
  */
 data class NetPlugin(
     val info: NetSourceInfo,
@@ -46,7 +47,7 @@ data class NetPlugin(
     val signer: String,
     val approval: NetApproval,
     val approvedSigner: String?,
-    val sharesLocalTitles: Boolean,
+    val libraryAccess: LibraryAccess,
 )
 
 /**
@@ -109,27 +110,32 @@ class NetworkSources(context: Context) {
             ?: _plugins.value.firstOrNull { it.info.scheme == scheme }
     }
 
+    /** What the listener lets [packageName] see and change of the Library, as approved now. */
+    fun libraryAccess(packageName: String): LibraryAccess =
+        _plugins.value.firstOrNull { it.info.packageName == packageName && it.approval == NetApproval.APPROVED }?.libraryAccess ?: LibraryAccess.NONE
+
     /** Whether titles of songs on the phone may be sent to [info]'s plugin. */
-    fun sharesLocalTitles(info: NetSourceInfo) = _plugins.value.any { it.info.packageName == info.packageName && it.approval == NetApproval.APPROVED && it.sharesLocalTitles }
+    fun sharesLocalTitles(info: NetSourceInfo) = libraryAccess(info.packageName) != LibraryAccess.NONE
 
     /**
      * Lets [plugin] work, bound to the certificate it is signed with now. Another approved plugin
      * of the same scheme gives way: one scheme, one source, so a kept song has one place to play from.
      */
-    fun approve(plugin: NetPlugin, sharesLocalTitles: Boolean) {
+    fun approve(plugin: NetPlugin, libraryAccess: LibraryAccess) {
         if (plugin.approval == NetApproval.NEEDS_NEWER_APP) return
         val edit = prefs.edit()
         _plugins.value.filter { it.info.scheme == plugin.info.scheme && it.info.packageName != plugin.info.packageName }
             .forEach { edit.remove(SIGNER + it.info.packageName) }
         edit.putString(SIGNER + plugin.info.packageName, plugin.signer)
-            .putBoolean(TITLES + plugin.info.packageName, sharesLocalTitles)
+            .putString(LIBRARY + plugin.info.packageName, libraryAccess.name)
+            .remove(TITLES + plugin.info.packageName)
             .apply()
         refresh()
     }
 
     /** Stops [packageName] working until approved again. */
     fun revoke(packageName: String) {
-        prefs.edit().remove(SIGNER + packageName).remove(TITLES + packageName).apply()
+        prefs.edit().remove(SIGNER + packageName).remove(TITLES + packageName).remove(LIBRARY + packageName).apply()
         refresh()
     }
 
@@ -159,8 +165,8 @@ class NetworkSources(context: Context) {
         Intent(Intent.ACTION_DELETE, android.net.Uri.fromParts("package", plugin.info.packageName, null))
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-    fun setSharesLocalTitles(packageName: String, on: Boolean) {
-        prefs.edit().putBoolean(TITLES + packageName, on).apply()
+    fun setLibraryAccess(packageName: String, access: LibraryAccess) {
+        prefs.edit().putString(LIBRARY + packageName, access.name).remove(TITLES + packageName).apply()
         refresh()
     }
 
@@ -195,9 +201,14 @@ class NetworkSources(context: Context) {
             signer = signer,
             approval = approval,
             approvedSigner = approved.takeIf { approval == NetApproval.SIGNER_CHANGED },
-            sharesLocalTitles = prefs.getBoolean(TITLES + pkg, false),
+            libraryAccess = accessOf(pkg),
         )
     }
+
+    // Before 0.2.0 the one choice was sending titles: on, it reads as READ, which includes it.
+    private fun accessOf(pkg: String): LibraryAccess =
+        prefs.getString(LIBRARY + pkg, null)?.let { runCatching { LibraryAccess.valueOf(it) }.getOrNull() }
+            ?: if (prefs.getBoolean(TITLES + pkg, false)) LibraryAccess.READ else LibraryAccess.NONE
 
     private fun signerOf(pm: PackageManager, pkg: String): String? = runCatching {
         val info = pm.getPackageInfo(pkg, PackageManager.GET_SIGNING_CERTIFICATES).signingInfo ?: return null
@@ -266,6 +277,7 @@ class NetworkSources(context: Context) {
         private const val PREFS = "network_plugins"
         private const val SIGNER = "signer."
         private const val TITLES = "titles."
+        private const val LIBRARY = "library."
         private val SCHEME = Regex("[a-z][a-z0-9+.-]{1,31}")
 
         // Schemes the app reads as its own: a plugin claiming one would take over local songs or links.

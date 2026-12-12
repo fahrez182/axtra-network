@@ -193,6 +193,32 @@ For a plugin's own screens: is an app on this phone able to use it?
 Hosts are found by role (an activity for `frb.axtra.network.action.HOST`), not by package name.
 The SDK's manifest already declares the `<queries>` Android 11 and newer need to see them.
 
+### `AxtraLibrary`
+
+The Library and playlists of the app hosting you, as far as the listener let you. Blocking calls;
+from a worker thread. Since 0.2.0.
+
+| | |
+|---|---|
+| `connect(context): AxtraLibrary?` | The host with a Library, the preferred one first; `null` when none (or all older than 0.2.0) |
+| `host: NetworkHost.Host` | Which app answers |
+| `access(): LibraryAccess` | `NONE`, `READ` or `EDIT`; never refused |
+| `songs(offset, limit = 500): List<LibrarySong>` | Read. Newest first |
+| `playlists(): List<LibraryPlaylist>` | Read |
+| `playlist(id, offset = 0, limit = 500): List<LibraryEntry>` | Read |
+| `createPlaylist(name): Long` | Edit |
+| `add(playlistId, songIds): Int` | Edit. How many were added |
+| `addTracks(playlistId, tracks): Int` | Edit. Your own songs only |
+| `remove(playlistId, positions): Int` | Edit |
+| `move(playlistId, order)` | Edit. Every current position, in the new order |
+| `deletePlaylist(id)` | Edit. Only `yours` |
+
+- `LibrarySong(id, title, artist, album, durationMs, uri)`: `uri` only for your own songs.
+- `LibraryEntry(position, song)`, `LibraryPlaylist(id, name, size, yours)`.
+- `LibraryRefused(reason, message)`, an `IOException`: `NO_ACCESS`, `READ_ONLY`, `NOT_YOURS`,
+  `NOT_FOUND`, `TOO_MUCH`, `OTHER`.
+- The app's side is `LibraryHostProvider` with a `LibraryHost`: a host app's concern, not a plugin's.
+
 ## Manifest
 
 | Name | Where | |
@@ -200,6 +226,7 @@ The SDK's manifest already declares the `<queries>` Android 11 and newer need to
 | action `frb.axtra.network.action.SOURCE` | provider | Makes it a plugin. |
 | action `frb.axtra.network.action.SETTINGS` | activity | The sheet's **Open** button. Optional. |
 | action `frb.axtra.network.action.HOST` | activity | Declared by Axtra; the SDK's `<queries>` names it. |
+| action `frb.axtra.network.action.LIBRARY` | provider | Axtra's door for `AxtraLibrary`; the SDK's `<queries>` names it. |
 | `frb.axtra.network.id` | provider | Required. Stable. |
 | `frb.axtra.network.scheme` | provider | Required. Never change it. |
 | `frb.axtra.network.kinds` | provider | Search kinds, comma-separated. |

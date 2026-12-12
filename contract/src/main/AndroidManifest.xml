@@ -15,6 +15,9 @@
         <intent>
             <action android:name="frb.axtra.network.action.HOST" />
         </intent>
+        <intent>
+            <action android:name="frb.axtra.network.action.LIBRARY" />
+        </intent>
     </queries>
 
     <!-- The SDK version code an APK is built with, written here so no plugin maker has to: the app

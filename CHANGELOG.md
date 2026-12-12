@@ -17,6 +17,12 @@ While the SDK is 0.x its Kotlin API may still change between minor versions.
   listener's configuration folder and given back after a reinstall or on a new phone, only to the
   same package signed by the same key. Never a sign-in. Optional.
 
+### The Library (`AxtraLibrary`)
+- A plugin reads the app's Library and playlists, and makes and changes playlists, as far as the
+  listener chose for it: no (the default), read, or read and change. It deletes only playlists it
+  made; every change is told to the listener and can be undone. Replaces the one switch of 0.1.0
+  (sending titles of songs on the phone): on, it reads as read.
+
 ### A stream (`NetStream`)
 - `cache`: `KEEP` (the default, as before) or `NONE`, a song the service does not allow to be
   kept: never written to storage, never offline. The listener's size for the plugin is locked.

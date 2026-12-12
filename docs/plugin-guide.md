@@ -35,16 +35,17 @@ code it came in) and [Troubleshooting](troubleshooting.md).
 |---|---|
 | Answer searches, lists, artists, links and "songs like this one" | Run code inside Axtra: only data crosses (JSON through `ContentProvider.call()`) |
 | Give a URL to play a song from | Make Axtra open files on the phone (`file:`, `content:`): only `https`, and `http` on the home network, are opened |
-| Use its own network, storage, accounts and settings | See the Library, the phone's other songs or Axtra's permissions |
+| Use its own network, storage, accounts and settings | See the Library unless the listener lets it, or Axtra's permissions |
+| Read the Library and playlists, and make and change playlists, as far as the listener lets it (`AxtraLibrary`) | Delete a playlist it did not make, touch song files, or change anything unseen: each change is told and can be undone |
 | Choose its name and icon | Hide its package name or publisher: Axtra shows both when asking the listener |
 | Offer songs for Axtra's mood mix (`feed`) | Shape what Axtra shows: shelves, order and labels are Axtra's own |
 | Send songs as one file, or as HLS or DASH segments | Play locked audio: DRM, or segments behind an `EXT-X-KEY` |
 | Keep its settings with the listener's configuration, and say its songs may not be kept | Carry a sign-in in that configuration: it is plain files other apps may read |
 
-What it sees: what the listener searches for in it, and the songs played from it. Titles and
-artists of songs on the phone are sent to it (to find songs like them) only if the listener turns
-that on for this plugin. Nothing of how the listener judges songs goes back: no likes, skips or
-plays counted.
+What it sees: what the listener searches for in it, and the songs played from it. The Library
+(titles, artists, albums, lengths) and the playlists only as far as the listener chose for this
+plugin: no, read, or read and change. Nothing of how the listener judges songs goes back: no
+likes, skips or plays counted.
 
 ## Quick start
 
@@ -186,7 +187,7 @@ writes both into every APK built with it, the app's and yours (`frb.axtra.networ
 | versionCode | versionName | Added |
 |---|---|---|
 | 10 | 0.1.0 | Everything in this guide except below |
-| 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video; `NetStream.cache`: whether a song may be kept; `exportSettings()` and `importSettings()`: your settings in the listener's configuration |
+| 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video; `NetStream.cache`: whether a song may be kept; `exportSettings()` and `importSettings()`: your settings in the listener's configuration; `AxtraLibrary`: the Library and playlists, as far as the listener lets you |
 
 Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
@@ -225,8 +226,50 @@ So a plugin may have its own launcher icon, or none at all and still be reachabl
 Plain views keep a plugin small: `sample/` draws its screen from an XML layout with no Compose
 and no AppCompat, and its shrunk release APK is about 125 KB.
 
-Under the doors the sheet holds Axtra's own part: approval, the one switch Axtra keeps per plugin
-(sending titles of songs on the phone, for similar songs) and revoking.
+Under the doors the sheet holds Axtra's own part: approval, how far the plugin may into the
+Library (see below), the songs it keeps (⋮), its changes, and revoking.
+
+### The Library and playlists
+
+The listener chooses, per plugin, how far it may into Axtra's Library: **No** (the default),
+**Read**, or **Read & change**. Read also lets Axtra name songs on the phone to you for Finds and
+music videos. From your own screens, with `AxtraLibrary` (since 0.2.0):
+
+```kotlin
+// Blocking calls on Binder: never on the main thread.
+val library = AxtraLibrary.connect(context) ?: return   // no Axtra with a Library (none, or older than 0.2.0)
+when (library.access()) {
+    LibraryAccess.NONE -> showHint("Let this plugin into your Library on its sheet in Axtra")
+    LibraryAccess.READ -> compare(library.playlists(), library.songs(offset = 0))
+    LibraryAccess.EDIT -> {
+        val id = library.playlists().firstOrNull { it.yours && it.name == "Liked" }?.id ?: library.createPlaylist("Liked")
+        library.addTracks(id, liked)          // your own songs, brought into the Library
+    }
+}
+```
+
+| Call | Needs | |
+|---|---|---|
+| `access()` | — | What the listener chose, now. Never refused. |
+| `songs(offset, limit)` | Read | The Library, newest first, `LibrarySong(id, title, artist, album, durationMs, uri)`. |
+| `playlists()` | Read | `LibraryPlaylist(id, name, size, yours)`; `yours` = made by you. |
+| `playlist(id, offset, limit)` | Read | Its places in order, `LibraryEntry(position, song)`. |
+| `createPlaylist(name)` | Read & change | Its id. Up to 100 characters. |
+| `add(id, songIds)` | Read & change | Library songs to its end; one already in it stays where it is. |
+| `addTracks(id, tracks)` | Read & change | Your own songs (`NetTrack` of your scheme), brought into the Library first. |
+| `remove(id, positions)` | Read & change | Takes places out. |
+| `move(id, order)` | Read & change | Every current position, in the new order; a stale one is refused. |
+| `deletePlaylist(id)` | Read & change | Only one you made. |
+
+- A song's `uri` is given only for your own songs; every other song has none.
+- At most 500 songs or places in one call (`AxtraLibrary.MAX_PAGE`), and a few calls at once.
+- A refusal is a `LibraryRefused` with a `reason`: `NO_ACCESS`, `READ_ONLY`, `NOT_YOURS`,
+  `NOT_FOUND`, `TOO_MUCH`. Anything else that fails is an `IOException`.
+- Every change shows: Axtra tells it as it happens, lists it under "Changes by the plugin" on your
+  sheet, marks the playlist "via <your name>", and lets the listener undo it. Change playlists only
+  when your listener asks, on your screens, and say what you will do.
+- A call may start Axtra's process. Your plugin is known by the uid Android reports, not by
+  anything it sends.
 
 ### Your settings in the listener's configuration
 
@@ -263,7 +306,7 @@ Axtra shows the listener who is behind a plugin before it calls it, read from An
 your APK, never from what the plugin says of itself:
 
 - **Asking to approve**: your name and icon, package name and version, what the plugin will see
-  (searches in it, songs played from it, and titles of songs on the phone only if turned on), and
+  (searches in it, songs played from it, and the Library only as far as the listener chooses there), and
   that it is made by others, not Axtra. If your scheme is already served by another plugin, the
   sheet says yours takes its place.
 - **About the publisher**: the name in your signing certificate (with a note that nobody checks
@@ -344,7 +387,7 @@ Axtra asks only while the listener has music videos on, or has the song's sheet 
 the switch), and keeps your answer until `expiresInSec` (a `null` for half an hour). It follows the
 song's clock: a longer video is cut, a shorter one loops. Since 0.2.0; an app on 0.1.0 never asks.
 
-A song on the phone can get a video from you too, if the listener lets you receive its titles: Axtra
+A song on the phone can get a video from you too, if the listener lets you read the Library: Axtra
 searches you for the same title and artist, then asks `video()` of the song it found. Which of your
 songs matched is remembered across runs (a "none" for a week), so a search that answers differently
 tomorrow does not change the video.
@@ -560,6 +603,7 @@ outside, it must be `https`.
   | `sample:auth-<host>:<port>` | A stream that needs a header, from a home-network server |
   | search `seg-<form>@<host>:<port>` | A song as segments from a home-network server: `hls-fmp4`, `hls-ts`, `dash`, and `hls-locked` (refused) |
   | search `once@<host>:<port>` | A song its source does not allow to be kept (`Cache.NONE`): `/song.wav` from a home-network server, never offline; the plugin's sheet locks its sizes |
+  | its screen's **Sync the sample playlist** | `AxtraLibrary` by its access: off says so, Read counts songs and playlists, Read & change makes "Sample picks" with songs 1–3 and takes the first out again, all in the plugin's changes |
   | its screen's server address | A setting that goes with Axtra's configuration (`exportSettings`, `importSettings`) |
   | search `video@<host>:<port>` | A song with a music video: `/video.mp4` from a home-network server that answers byte ranges, behind Now Playing with music videos on, and on a shared lyrics card |
   | search `slow`, `crash`, `foreign` | A call over its time, one that throws, and songs of another source with a picture on the phone (all refused) |

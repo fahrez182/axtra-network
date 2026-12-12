@@ -2,6 +2,11 @@
 <resources>
     <string name="sample_settings_note">A real plugin signs in or takes its server\'s address here. This screen is optional: without it the plugin works the same, and Axtra MP shows no Open button for it.</string>
     <string name="sample_server_hint">Your server (kept with Axtra MP\'s configuration)</string>
+    <string name="library_sync">Sync the sample playlist</string>
+    <string name="library_no_host">No Axtra MP with a Library for plugins (0.2.0 or newer).</string>
+    <string name="library_off">Axtra MP lets this plugin into its Library: no. Change it on the plugin\'s sheet.</string>
+    <string name="library_read">Read only: %1$d songs and %2$d playlists seen, nothing changed.</string>
+    <string name="library_synced">%1$s made: three songs added, the first taken out again.</string>
     <string name="host_ready">Axtra MP is ready for this plugin.</string>
     <string name="host_missing">Install Axtra MP to use this plugin.</string>
     <string name="host_too_old">Update Axtra MP to use this plugin.</string>
