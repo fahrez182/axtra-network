@@ -2,6 +2,7 @@ package frb.axtra.network.sample
 
 import android.app.Activity
 import android.os.Bundle
+import android.widget.EditText
 import android.widget.TextView
 import frb.axtra.network.NetworkHost
 
@@ -15,6 +16,12 @@ class SampleSettingsActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.sample_settings)
+        findViewById<EditText>(R.id.server).setText(SampleSettings(this).server)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        SampleSettings(this).server = findViewById<EditText>(R.id.server).text.toString().trim().ifBlank { null }
     }
 
     // On resume: Axtra MP may have been installed or updated while this screen was away.

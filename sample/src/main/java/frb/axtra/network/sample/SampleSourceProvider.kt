@@ -17,7 +17,7 @@ import kotlinx.coroutines.delay
 import java.io.IOException
 
 class SampleSourceProvider : NetworkSourceProvider() {
-    override fun createSource(): NetworkSource = SampleSource()
+    override fun createSource(): NetworkSource = SampleSource(SampleSettings(context!!))
 }
 
 /**
@@ -32,9 +32,12 @@ class SampleSourceProvider : NetworkSourceProvider() {
  * home network: `hls-fmp4`, `hls-ts` and `hls-locked` (an `EXT-X-KEY`) as HLS, `dash` as DASH.
  * The song `sample:video@<host>:<port>` (search the id) has a music video, `/video.mp4` on a
  * home-network server; songs 1 to 3 have none.
- * The feed offers songs 2 and 3.
+ * The song `sample:once@<host>:<port>` (search the id) streams `/song.wav` from a home-network
+ * server and may not be kept (`Cache.NONE`): it never plays offline.
+ * The feed offers songs 2 and 3. Its one setting, a server's address, goes with the listener's
+ * configuration (`exportSettings`, `importSettings`).
  */
-private class SampleSource : NetworkSource {
+private class SampleSource(private val settings: SampleSettings) : NetworkSource {
 
     private fun song(id: String, title: String, number: Int = 0) = NetTrack(
         NetUris.of(SCHEME, id), title, "Sample Artist", 180_000, "https://example.com/cover/$id.jpg",
@@ -54,7 +57,8 @@ private class SampleSource : NetworkSource {
             NetResult.Song(song("4", "Fourth").copy(thumbnail = "file:///sdcard/Pictures/private.jpg")),
         )
         else -> if (query.startsWith("seg-")) listOf(NetResult.Song(segmented(query)))
-        else if (query.startsWith("video@")) listOf(NetResult.Song(withVideo(query))) else when (kind) {
+        else if (query.startsWith("video@")) listOf(NetResult.Song(withVideo(query)))
+        else if (query.startsWith("once@")) listOf(NetResult.Song(song(query, "Never kept"))) else when (kind) {
             NetKind.PLAYLISTS -> listOf(NetResult.Playlist("p1", "Sample playlist", "3 songs", null))
             else -> songs.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.map(NetResult::Song)
         }
@@ -88,6 +92,7 @@ private class SampleSource : NetworkSource {
     override suspend fun song(uri: String) = if (NetUris.idOf(uri) == "caller") song("caller", "Caller ${NetworkCaller.versionCode()}")
         else NetUris.idOf(uri)?.takeIf { it.startsWith("seg-") }?.let(::segmented)
         ?: NetUris.idOf(uri)?.takeIf { it.startsWith("video@") }?.let(::withVideo)
+        ?: NetUris.idOf(uri)?.takeIf { it.startsWith("once@") }?.let { song(it, "Never kept") }
         ?: songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
 
@@ -102,6 +107,8 @@ private class SampleSource : NetworkSource {
                 "http://${id.removePrefix("auth-")}/song.wav?n=${lookups.incrementAndGet()}", "audio/wav", 0, 0, 3600,
                 mapOf("Authorization" to "Bearer sample-token", "Range" to "bytes=5-"),
             )
+            // The service's terms forbid keeping it: fetched each time it plays.
+            id.startsWith("once@") -> NetStream("http://${id.removePrefix("once@")}/song.wav", "audio/wav", 0, 0, 3600, cache = NetStream.Cache.NONE)
             id.startsWith("seg-") -> {
                 val form = id.removePrefix("seg-").substringBefore('@')
                 val server = "http://" + id.substringAfter('@')
@@ -129,6 +136,13 @@ private class SampleSource : NetworkSource {
 
     // What the service would offer now: candidates for the app to measure, nothing more.
     override suspend fun feed() = songs.drop(1)
+
+    // Only what the listener set in this plugin's own screen; a sign-in would never go here.
+    override suspend fun exportSettings(): String? = settings.server?.let { org.json.JSONObject().put("server", it).toString() }
+
+    override suspend fun importSettings(settings: String) {
+        this.settings.server = org.json.JSONObject(settings).optString("server").ifBlank { null }
+    }
 
     override suspend fun link(text: String): NetLink? =
         text.removePrefix("https://example.com/song/").takeIf { it != text }?.let { NetLink.Song(NetUris.of(SCHEME, it), null) }

@@ -44,6 +44,8 @@ internal object NetworkWire {
     const val LYRICS = "lyrics"
     const val FEED = "feed"
     const val VIDEO = "video"
+    const val EXPORT_SETTINGS = "exportSettings"
+    const val IMPORT_SETTINGS = "importSettings"
 
     /** Runs [method] on [source]; the plugin side of every call. */
     suspend fun serve(source: NetworkSource, method: String, args: JSONObject): Any = when (method) {
@@ -58,6 +60,8 @@ internal object NetworkWire {
         LYRICS -> source.lyrics(args.getString("uri"))?.let { JSONObject().put("text", it.text).put("credit", it.credit.orNull()) } ?: JSONObject.NULL
         FEED -> JSONArray(source.feed().map(::track))
         VIDEO -> source.video(args.getString("uri"), args.optInt("maxHeight", 720))?.let(::video) ?: JSONObject.NULL
+        EXPORT_SETTINGS -> source.exportSettings() ?: JSONObject.NULL
+        IMPORT_SETTINGS -> { source.importSettings(args.getString("settings")); JSONObject.NULL }
         else -> throw UnsupportedOperationException("unknown call $method")
     }
 
@@ -139,6 +143,7 @@ internal object NetworkWire {
         .put("headers", JSONObject(s.headers))
         .put("loudnessLufs", s.loudnessLufs?.toDouble().let { it ?: JSONObject.NULL })
         .put("format", s.format.name.lowercase())
+        .put("cache", s.cache.name.lowercase())
 
     fun stream(o: JSONObject) = NetStream(
         uri = o.getString("uri"),
@@ -149,6 +154,8 @@ internal object NetworkWire {
         headers = o.optJSONObject("headers")?.let { h -> h.keys().asSequence().associateWith { h.optString(it) } }.orEmpty(),
         loudnessLufs = if (o.isNull("loudnessLufs")) null else o.optDouble("loudnessLufs").toFloat(),
         format = format(o.optString("format", "file")) ?: throw IOException("stream form ${o.optString("format")} unknown"),
+        // A rule this side does not know yet is read as the strictest one it does.
+        cache = NetStream.Cache.entries.firstOrNull { it.name.equals(o.optString("cache", "keep"), ignoreCase = true) } ?: NetStream.Cache.NONE,
     )
 
     /** Null for a form this side does not know yet. */

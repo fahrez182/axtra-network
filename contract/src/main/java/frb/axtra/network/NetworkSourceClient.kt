@@ -91,6 +91,18 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         }
     }
 
+    override suspend fun exportSettings(): String? {
+        if (info.sdkVersionCode < SETTINGS_SINCE) return null
+        return call(NetworkWire.EXPORT_SETTINGS, JSONObject(), SHORT_MS) { v ->
+            (v as? String)?.also { if (it.length > MAX_SETTINGS) throw IOException("${info.label} gave settings over ${MAX_SETTINGS shr 10} KB") }
+        }
+    }
+
+    override suspend fun importSettings(settings: String) {
+        if (info.sdkVersionCode < SETTINGS_SINCE) return
+        call(NetworkWire.IMPORT_SETTINGS, JSONObject().put("settings", settings), SHORT_MS) {}
+    }
+
     override suspend fun feed(): List<NetTrack> =
         call(NetworkWire.FEED, JSONObject(), LIST_MS) { v -> NetworkWire.tracks(v as JSONArray).take(MAX_ROWS).mapNotNull(::checked) }
 
@@ -213,6 +225,10 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val SHORT_MS = 15_000L
         /** [NetworkSdk.VERSION_CODE] of the release that added [NetworkSource.video]. */
         const val VIDEO_SINCE = 20
+        /** Of the release that added [NetworkSource.exportSettings] and [NetworkSource.importSettings]. */
+        const val SETTINGS_SINCE = 20
+        /** Characters of a plugin's settings ([NetworkSource.exportSettings]). */
+        const val MAX_SETTINGS = 64 shl 10
         const val LIST_MS = 30_000L
         const val MAX_IN_FLIGHT = 4
         const val MAX_ROWS = 200

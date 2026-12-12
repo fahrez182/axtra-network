@@ -24,6 +24,7 @@ dependencies {
     // Part of the API (StateFlow, suspend calls): a plugin compiles against it too.
     api(libs.kotlinx.coroutines.android)
     testImplementation(libs.junit)
+    testImplementation(libs.org.json)
 }
 
 // What JitPack builds from a tag: com.github.fahrez182:axtra-network:<tag>.

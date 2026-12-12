@@ -48,6 +48,14 @@ interface BlockingNetworkSource {
     /** Songs the service would offer this listener now, as candidates; see [NetworkSource.feed]. */
     @Throws(IOException::class)
     fun feed(): List<NetTrack> = emptyList()
+
+    /** See [NetworkSource.exportSettings]. */
+    @Throws(IOException::class)
+    fun exportSettings(): String? = null
+
+    /** See [NetworkSource.importSettings]. */
+    @Throws(IOException::class)
+    fun importSettings(settings: String) {}
 }
 
 /** [source] as a [NetworkSource]; off the caller's thread, should one call it from a coroutine on the main one. */
@@ -64,4 +72,6 @@ internal class BlockingAdapter(private val source: BlockingNetworkSource) : Netw
     override suspend fun lyrics(uri: String) = io { source.lyrics(uri) }
     override suspend fun video(uri: String, maxHeight: Int) = io { source.video(uri, maxHeight) }
     override suspend fun feed() = io { source.feed() }
+    override suspend fun exportSettings() = io { source.exportSettings() }
+    override suspend fun importSettings(settings: String) = io { source.importSettings(settings) }
 }

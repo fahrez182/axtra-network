@@ -33,14 +33,16 @@ The service, as Axtra asks it. Every call suspends and may throw; see [Errors](#
 | `suspend fun lyrics(uri: String): NetLyrics?` | Default `null` | 15 s; shown if within 5 s |
 | `suspend fun video(uri: String, maxHeight: Int): NetVideo?` | Default `null`, since 0.2.0 | 30 s |
 | `suspend fun feed(): List<NetTrack>` | Default empty | 30 s |
+| `suspend fun exportSettings(): String?` | Your own settings, at most 64 KB; default `null`, since 0.2.0. Never a sign-in | 15 s |
+| `suspend fun importSettings(settings: String)` | What `exportSettings` gave, back; default does nothing, since 0.2.0 | 15 s |
 
 Extension: `suspend fun NetworkSource.load(list: NetList): NetList` reads a list again by the call
 its `kind` needs.
 
 ### `BlockingNetworkSource` (Java, or code that blocks)
 
-The same calls as plain methods, each `throws IOException`. `lyrics`, `video` and `feed` have defaults
-(`null`, an empty list). Serve it with `NetworkSources.blocking(source)`, which runs each call on
+The same calls as plain methods, each `throws IOException`. `lyrics`, `video`, `feed`,
+`exportSettings` and `importSettings` have defaults (`null`, an empty list, nothing). Serve it with `NetworkSources.blocking(source)`, which runs each call on
 `Dispatchers.IO`.
 
 ### `NetworkSourceProvider`
@@ -120,6 +122,7 @@ What `link(text)` found. `sealed interface NetLink`:
 | `headers` | `Map<String, String>` | Sent to the host of `uri` only. At most 16, values under 4096 characters. |
 | `loudnessLufs` | `Float?` | EBU R 128 integrated loudness; outside -70…0 it is ignored. |
 | `format` | `Format` | `FILE` (default), `HLS` or `DASH`. |
+| `cache` | `Cache` | `KEEP` (default): kept on the phone and played offline. `NONE`: never kept. Since 0.2.0. |
 
 ### `NetLyrics`
 

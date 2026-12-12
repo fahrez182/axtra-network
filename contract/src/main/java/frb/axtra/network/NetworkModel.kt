@@ -113,6 +113,8 @@ sealed interface NetLink {
  *   itself, so a song is matched from its first second. From ReplayGain: `-18 - trackGainDb`.
  * @param format how [uri] carries the song: one file, or a playlist of segments. Axtra plays all
  *   three.
+ * @param cache whether the app may keep the bytes on the phone, so the song plays again offline.
+ *   Since SDK 0.2.0; an older plugin's streams are kept.
  */
 data class NetStream @JvmOverloads constructor(
     val uri: String,
@@ -123,7 +125,23 @@ data class NetStream @JvmOverloads constructor(
     val headers: Map<String, String> = emptyMap(),
     val loudnessLufs: Float? = null,
     val format: Format = Format.FILE,
+    val cache: Cache = Cache.KEEP,
 ) {
+    /**
+     * Whether a stream may stay on the phone. The service's terms are the plugin's to keep: the
+     * app keeps what it is allowed to and no more.
+     */
+    enum class Cache {
+        /** Kept as it plays, up to the listener's size for this source, and played again offline. */
+        KEEP,
+
+        /**
+         * Never written to storage: the song is fetched each time it plays and is not offline.
+         * The app's own reads of it (waveform, loudness, a shared clip) use a file it removes at once.
+         */
+        NONE,
+    }
+
     /**
      * The form of a stream. Segments must be in the clear: a stream locked by DRM or by an
      * `EXT-X-KEY` is no form any app here plays.
@@ -235,6 +253,22 @@ interface NetworkSource {
      * service's and are not asked for. Empty when the source offers none.
      */
     suspend fun feed(): List<NetTrack> = emptyList()
+
+    /**
+     * The plugin's own settings (a server's address, a quality), as text of at most 64 KB, JSON
+     * best; null when there is nothing worth keeping. The app keeps it with the listener's
+     * configuration and gives it back through [importSettings] after a reinstall or on a new phone.
+     *
+     * Kept in a folder the listener chose, which other apps on the phone may read: never a sign-in
+     * (a token, a cookie, a password). Since SDK 0.2.0.
+     */
+    suspend fun exportSettings(): String? = null
+
+    /**
+     * What [exportSettings] gave, back again: only into the same package signed by the same key,
+     * once the listener has approved it. May come from an older version of the plugin. Since SDK 0.2.0.
+     */
+    suspend fun importSettings(settings: String) {}
 }
 
 /** Reads [list] again, by the call its kind needs. */

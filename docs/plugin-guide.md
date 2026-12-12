@@ -39,6 +39,7 @@ code it came in) and [Troubleshooting](troubleshooting.md).
 | Choose its name and icon | Hide its package name or publisher: Axtra shows both when asking the listener |
 | Offer songs for Axtra's mood mix (`feed`) | Shape what Axtra shows: shelves, order and labels are Axtra's own |
 | Send songs as one file, or as HLS or DASH segments | Play locked audio: DRM, or segments behind an `EXT-X-KEY` |
+| Keep its settings with the listener's configuration, and say its songs may not be kept | Carry a sign-in in that configuration: it is plain files other apps may read |
 
 What it sees: what the listener searches for in it, and the songs played from it. Titles and
 artists of songs on the phone are sent to it (to find songs like them) only if the listener turns
@@ -185,7 +186,7 @@ writes both into every APK built with it, the app's and yours (`frb.axtra.networ
 | versionCode | versionName | Added |
 |---|---|---|
 | 10 | 0.1.0 | Everything in this guide except below |
-| 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video |
+| 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video; `NetStream.cache`: whether a song may be kept; `exportSettings()` and `importSettings()`: your settings in the listener's configuration |
 
 Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
@@ -226,6 +227,32 @@ and no AppCompat, and its shrunk release APK is about 125 KB.
 
 Under the doors the sheet holds Axtra's own part: approval, the one switch Axtra keeps per plugin
 (sending titles of songs on the phone, for similar songs) and revoking.
+
+### Your settings in the listener's configuration
+
+Axtra keeps the listener's configuration in a folder they chose, so a reinstall or a new phone
+gets it back. Yours can come along: answer `exportSettings()` with your settings as text (JSON is
+best, at most 64 KB), and take them back in `importSettings(settings)`.
+
+```kotlin
+override suspend fun exportSettings(): String? =
+    JSONObject().put("server", prefs.server).put("quality", prefs.quality).toString()
+
+override suspend fun importSettings(settings: String) {
+    JSONObject(settings).let { prefs.server = it.optString("server"); prefs.quality = it.optString("quality") }
+}
+```
+
+- Asked when the listener leaves Axtra (and when they save by hand), not every minute; kept as
+  `Axtra/plugins/<your.package>.json`, rewritten only when your answer changes.
+- Given back only to your package **signed by the same key**, and only once the listener has
+  approved your plugin on that phone. Approving shows a line that your settings come back.
+- What you gave may come back to a newer version of your plugin: read it as you would an old
+  version's prefs.
+- **Never a sign-in.** No token, cookie, password or anything that opens an account: the folder is
+  plain files in the phone's storage, which file managers and other apps with storage access may
+  read, and it may be synced to a cloud. Ask the listener to sign in again.
+- Leave both out (the defaults) and nothing is kept: your plugin starts fresh after a reinstall.
 
 Until it is set up, answer calls with an error that says what is missing (`"Sign in first in
 My Server"`): the listener reads it as the reason the source could not be reached.
@@ -400,7 +427,16 @@ segment, then every segment in order. So:
 Locked streams are refused, with "its source locks it (DRM)": an HLS segment behind an `EXT-X-KEY`
 (AES-128 included) or with DRM, a DASH representation with `ContentProtection`. Axtra opens no lock.
 
-A song heard through is kept in Axtra's cache and plays again without asking you.
+A song heard through is kept in Axtra's cache and plays again without asking you, up to the size
+the listener picks for your plugin (256 MB, 1 GB by default, 4 GB, or none) in its sheet's ⋮.
+
+Whether a service's songs may be kept on the phone is the service's terms, and so yours to say:
+`cache = NetStream.Cache.NONE` on a stream, and Axtra writes none of it to storage. The song is
+fetched each time it plays and never plays offline; the listener's sizes for your plugin are
+locked, with a line saying your plugin does not allow keeping. Axtra's own readers of the song
+(waveform, loudness, a shared clip) keep one working copy, of the newest such song alone, gone
+when the app starts again. A video's stream (`NetVideo.stream`) follows the same field. Set at a
+stream, the rule holds for the plugin from then: once `NONE` comes, what was kept of yours goes.
 
 ### Pictures
 
@@ -523,6 +559,8 @@ outside, it must be `https`.
   | playlist `big-<n>` | A reply of n songs, past what one Bundle carries (the pipe) |
   | `sample:auth-<host>:<port>` | A stream that needs a header, from a home-network server |
   | search `seg-<form>@<host>:<port>` | A song as segments from a home-network server: `hls-fmp4`, `hls-ts`, `dash`, and `hls-locked` (refused) |
+  | search `once@<host>:<port>` | A song its source does not allow to be kept (`Cache.NONE`): `/song.wav` from a home-network server, never offline; the plugin's sheet locks its sizes |
+  | its screen's server address | A setting that goes with Axtra's configuration (`exportSettings`, `importSettings`) |
   | search `video@<host>:<port>` | A song with a music video: `/video.mp4` from a home-network server that answers byte ranges, behind Now Playing with music videos on, and on a shared lyrics card |
   | search `slow`, `crash`, `foreign` | A call over its time, one that throws, and songs of another source with a picture on the phone (all refused) |
 

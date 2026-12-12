@@ -13,6 +13,14 @@ While the SDK is 0.x its Kotlin API may still change between minor versions.
   the song as its sky. Only the artist's own video; null when there is none. Optional: an app
   does not ask a plugin built on 0.1.0, and a plugin on 0.2.0 is not asked by an older app.
 
+- `exportSettings()` and `importSettings(settings)`: the plugin's own settings, kept with the
+  listener's configuration folder and given back after a reinstall or on a new phone, only to the
+  same package signed by the same key. Never a sign-in. Optional.
+
+### A stream (`NetStream`)
+- `cache`: `KEEP` (the default, as before) or `NONE`, a song the service does not allow to be
+  kept: never written to storage, never offline. The listener's size for the plugin is locked.
+
 ### A video (`NetVideo`)
 - The `stream` (a `NetStream`, video only is best), its `title`, `durationMs`, `thumbnail` and
   `height`. The app follows the song's clock, so a video of another length is looped or cut.
