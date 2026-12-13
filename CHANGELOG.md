@@ -16,6 +16,12 @@ addition is optional, and plugins and apps of 0.2.x go on as before.
 - `isrc`: the recording's ISRC, when the service knows it. The same recording in another source is
   then found for certain, however each words its title. Anything not shaped as an ISRC is dropped.
 
+### An artist (`NetArtist`)
+- `description`: a few plain sentences about the artist, as your service has them. The app keeps
+  the first 2,000 characters.
+- `related`: artists your service sets beside this one, most alike first; the app keeps 30.
+  Both default to none, and an older app ignores them.
+
 ### Calls
 - `find(song)`: your songs that are `song`, a song of another source, best first, as your service
   can tell (its ISRC, an exact lookup). Null by default: the app searches you by words. The app

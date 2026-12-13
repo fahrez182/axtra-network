@@ -417,7 +417,7 @@ was kept. An empty list is fine; so is not writing it at all.
 |---|---|---|
 | `search(query, kind)` | `List<NetResult>` | Songs can be let in as they are; artists, albums and playlists open into songs first. |
 | `playlist(id)`, `album(id)` | `NetList` | Read again when the listener updates a list they follow: keep the id stable. |
-| `artist(id)` | `NetArtist` | Top songs, albums, and `allSongs`: a playlist id of all their songs, if you have one. |
+| `artist(id)` | `NetArtist` | Top songs, albums, and `allSongs`: a playlist id of all their songs, if you have one. Since 0.3.0 also `description` (plain sentences about the artist) and `related` (artists set beside them), both optional. |
 | `song(uri)` | `NetTrack` | One song's details. |
 | `similar(uri)` | `List<NetTrack>` | Songs like this one, itself left out. An empty list is fine. |
 | `stream(uri)` | `NetStream` | Where the bytes are now. Asked once per song while `expiresInSec` holds (at most an hour), and again if the URL is refused early (401, 403, 410). See below. |
@@ -674,7 +674,7 @@ Each call is `ContentProvider.call(method, null, extras)` with `extras["args"]` 
 - `track`: `{uri, title, artist?, durationMs, thumbnail?, album?, artistId?, albumId?, year?, genre?, trackNumber?, explicit?}`
 - `result`: `{type: "song", track}` or `{type: "artist"|"album"|"playlist", id, title, caption?, thumbnail?}`
 - `list`: `{id, title, author?, kind: "PLAYLIST"|"ALBUM", tracks: [track]}`
-- `artist`: `{id, name, thumbnail?, songs: [track], allSongs?, albums: [result]}`
+- `artist`: `{id, name, thumbnail?, songs: [track], allSongs?, albums: [result], description?, related?: [result]}`
 - `stream`: `{uri, mimeType, bitrate, contentLength, expiresInSec, headers?: {name: value}, loudnessLufs?, format?: "file" | "hls" | "dash"}`
 - `link`: `{type: "song", uri, playlistId?}` or `{type: "playlist"|"album"|"artist", id}`
 

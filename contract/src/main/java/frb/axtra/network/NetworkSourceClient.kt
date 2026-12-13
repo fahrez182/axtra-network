@@ -45,6 +45,9 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
                 thumbnail = Web.picture(a.thumbnail),
                 songs = a.songs.take(MAX_ROWS).mapNotNull(::checked),
                 albums = a.albums.take(MAX_ROWS).mapNotNull { checked(it) as? NetResult.Album },
+                // A page's few sentences, not a whole article; blank is none.
+                description = a.description?.trim()?.take(MAX_ABOUT)?.takeIf { it.isNotEmpty() },
+                related = a.related.filter { it.id != a.id }.take(MAX_RELATED).mapNotNull { checked(it) as? NetResult.Artist },
             )
         }
     }
@@ -255,6 +258,8 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val MAX_ROWS = 200
         const val MAX_LIST = 5_000
         const val MAX_TEXT = 500
+        const val MAX_ABOUT = 2000
+        const val MAX_RELATED = 30
         /** A long song's Enhanced LRC runs to some 20 000 characters. */
         const val MAX_LYRICS = 200_000
         const val MAX_HEADERS = 16

@@ -102,8 +102,11 @@ read again by it.
 
 ### `NetArtist`
 
-`NetArtist(id, name, thumbnail?, songs: List<NetTrack>, allSongs: String?, albums: List<NetResult.Album>)`.
+`NetArtist(id, name, thumbnail?, songs: List<NetTrack>, allSongs: String?, albums: List<NetResult.Album>, description: String? = null, related: List<NetResult.Artist> = emptyList())`.
 `songs` are the top songs; `allSongs` is a playlist id of all their songs, when you have one.
+`description` (0.3.0): a few plain sentences about the artist, no markup or links; the app keeps
+the first 2,000 characters. `related` (0.3.0): artists your service sets beside this one, most
+alike first; the app keeps 30, and drops the artist itself.
 
 ### `NetLink`
 

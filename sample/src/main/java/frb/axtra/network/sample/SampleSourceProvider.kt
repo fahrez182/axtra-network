@@ -83,6 +83,7 @@ private class SampleSource(private val settings: SampleSettings) : NetworkSource
     override suspend fun artist(id: String) = if (id == ARTIST) NetArtist(
         id, "Sample Artist", null, songs, allSongs = null,
         albums = listOf(NetResult.Album(ALBUM, "Sample Album", "2024", null)),
+        description = "A made-up artist, there to show an artist's page.",
     ) else throw IOException("no artist $id")
 
     /** seg-<form>@<host>:<port>: one song sent as segments. */

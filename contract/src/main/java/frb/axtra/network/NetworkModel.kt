@@ -82,14 +82,20 @@ data class NetList @JvmOverloads constructor(
 /**
  * An artist's page, cut to what can be let in: top songs, a playlist of all their songs
  * ([allSongs], when the source has one), and their albums and singles.
+ *
+ * @param description a few plain sentences about the artist, as the service has them (SDK 0.3.0);
+ *   null when it has none. Plain text: no markup, no links.
+ * @param related artists the service sets beside this one (SDK 0.3.0), most alike first.
  */
-data class NetArtist(
+data class NetArtist @JvmOverloads constructor(
     val id: String,
     val name: String,
     val thumbnail: String?,
     val songs: List<NetTrack>,
     val allSongs: String?,
     val albums: List<NetResult.Album>,
+    val description: String? = null,
+    val related: List<NetResult.Artist> = emptyList(),
 )
 
 /** What a pasted text points at, as the source reads its own links. */

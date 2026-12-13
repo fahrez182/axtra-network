@@ -136,6 +136,8 @@ internal object NetworkWire {
         .put("id", a.id).put("name", a.name).put("thumbnail", a.thumbnail.orNull())
         .put("songs", JSONArray(a.songs.map(::track))).put("allSongs", a.allSongs.orNull())
         .put("albums", JSONArray(a.albums.map(::result)))
+        .put("description", a.description.orNull())
+        .put("related", JSONArray(a.related.map(::result)))
 
     fun artist(o: JSONObject) = NetArtist(
         id = o.getString("id"),
@@ -145,6 +147,11 @@ internal object NetworkWire {
         allSongs = o.text("allSongs"),
         albums = (o.optJSONArray("albums") ?: JSONArray()).let { a ->
             (0 until a.length()).mapNotNull { result(a.getJSONObject(it)) as? NetResult.Album }
+        },
+        // Absent from a 0.2.x plugin: the defaults.
+        description = o.text("description"),
+        related = (o.optJSONArray("related") ?: JSONArray()).let { a ->
+            (0 until a.length()).mapNotNull { result(a.getJSONObject(it)) as? NetResult.Artist }
         },
     )
 
