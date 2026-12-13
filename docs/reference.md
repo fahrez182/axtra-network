@@ -70,7 +70,7 @@ arguments at the end.
 | `uri` | `String` | `<scheme>:<id>`, the scheme your manifest names. Required. |
 | `title` | `String` | Required. |
 | `artist` | `String?` | |
-| `durationMs` | `Long` | Required. |
+| `durationMs` | `Long` | Required. The song's own length: the opened sound is checked against it. |
 | `thumbnail` | `String?` | `https` only; anything else is dropped. |
 | `album` | `String?` | |
 | `artistId` | `String?` | Opens `artist(id)`: give it only when that call answers it. |
@@ -236,7 +236,7 @@ from a worker thread. Since 0.2.0.
 | `frb.axtra.network.artwork` | provider | `https` cover template with `{id}`. |
 | `frb.axtra.network.web.{song,album,artist,playlist}` | provider | `https` page templates with `{id}`. |
 | `frb.axtra.network.minVersionCode` | provider | The app's version code you cannot work without. Default 1. |
-| `frb.axtra.network.audio` | provider | `full` (default), `preview` or `none`: what your songs play as. Since 0.3.0. |
+| `frb.axtra.network.audio` | provider | `full` (default), `preview` or `none`: what your songs play as. Since 0.3.0. Checked against the opened sound's length ([Working together](plugin-guide.md#working-together)). |
 | `frb.axtra.network.versionCode`, `.versionName` | application | Written by the SDK. |
 
 ## Errors

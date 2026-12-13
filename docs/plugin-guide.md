@@ -496,8 +496,10 @@ that has it, as one Library song. Plugins never talk to each other; Axtra asks, 
 chooses, and the listener decides which plugins may help and in what order. A plugin learns
 another's song only once the listener lets it help (or lets it read the Library).
 
-- **Say what you play.** `frb.axtra.network.audio` is `preview` for samples, `none` for no sound.
-  Axtra then fills your kept songs in from other sources before they are played.
+- **Say what you play.** `frb.axtra.network.audio` is `full` for whole songs, `preview` for samples,
+  `none` for no sound. Left out, it reads as `full`; say it anyway, so a reader of your manifest
+  knows. Axtra fills a `preview` or `none` plugin's kept songs in from other sources before they
+  are played, and asks only `full` plugins to fill in.
 - **Mark each sample.** `NetStream(..., preview = true)`, where the stream holds only part of the
   song.
 - **Say why you refuse.** `throw NetUnavailable(NetUnavailable.Reason.REGION, "Not in your country")`
@@ -507,6 +509,14 @@ another's song only once the listener lets it help (or lets it read the Library)
   for certain.
 - **Answer `find(song)`** if your service can look a song up better than its search (by ISRC, say).
   Axtra checks your answer as it checks a search, so a wrong song never plays.
+
+Your manifest and your flags are taken at your word, and then the sound is checked. Once a song is
+open, Axtra compares how long it really lasts with the song's `durationMs`: a sound under half the
+song and 30 s or more short (songs of a minute and longer) is a sample, whatever was declared. Your
+own song is then played as a sample, filled in from another source when one has it. A stream you
+gave as another's whole song is unpaired for good, and the next source is asked. A `preview`
+stream is never taken as another's whole song. The listener sees none of this: the song goes on
+whole, or plays as the 30 seconds it is. So give `durationMs` as the song's own length.
 
 
 ### Pictures

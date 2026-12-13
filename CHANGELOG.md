@@ -34,7 +34,10 @@ addition is optional, and plugins and apps of 0.2.x go on as before.
 ### Manifest
 - `frb.axtra.network.audio`: `full` (the default), `preview` (samples only) or `none` (a catalog of
   no sound). The app fills in such a source's kept songs from others before they are played, and
-  never asks a `none` source for a stream.
+  never asks a `none` source for a stream. The word is checked: a song whose opened sound lasts
+  under half its `durationMs` (and 30 s or more short) plays as a sample whatever was declared,
+  and a stream given as another's whole song that proves short, or is marked `preview`, is never
+  used for it again.
 
 ## 0.2.0 (versionCode 20)
 
