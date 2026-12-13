@@ -18,6 +18,8 @@ internal object NetworkWire {
     const val KEY_ARGS = "args"
     const val KEY_RESULT = "result"
     const val KEY_ERROR = "error"
+    /** With [KEY_ERROR]: a [NetUnavailable.Reason] by name. */
+    const val KEY_REASON = "reason"
 
     /**
      * A reply too big for one Bundle crosses by pipe: Binder carries a reply in a buffer of about
@@ -44,6 +46,13 @@ internal object NetworkWire {
     const val LYRICS = "lyrics"
     const val FEED = "feed"
     const val VIDEO = "video"
+    const val FIND = "find"
+
+    /** Country, registrant, year, designation: two letters, three letters or digits, seven digits. */
+    private val ISRC = Regex("[A-Z]{2}[A-Z0-9]{3}[0-9]{7}")
+
+    /** [text] as an ISRC, its hyphens and case put right; null when it is not one. */
+    fun isrc(text: String?): String? = text?.uppercase()?.replace("-", "")?.trim()?.takeIf { ISRC.matches(it) }
     const val EXPORT_SETTINGS = "exportSettings"
     const val IMPORT_SETTINGS = "importSettings"
 
@@ -60,6 +69,7 @@ internal object NetworkWire {
         LYRICS -> source.lyrics(args.getString("uri"))?.let { JSONObject().put("text", it.text).put("credit", it.credit.orNull()) } ?: JSONObject.NULL
         FEED -> JSONArray(source.feed().map(::track))
         VIDEO -> source.video(args.getString("uri"), args.optInt("maxHeight", 720))?.let(::video) ?: JSONObject.NULL
+        FIND -> source.find(track(args.getJSONObject("song")))?.let { JSONArray(it.map(::track)) } ?: JSONObject.NULL
         EXPORT_SETTINGS -> source.exportSettings() ?: JSONObject.NULL
         IMPORT_SETTINGS -> { source.importSettings(args.getString("settings")); JSONObject.NULL }
         else -> throw UnsupportedOperationException("unknown call $method")
@@ -70,7 +80,7 @@ internal object NetworkWire {
         .put("durationMs", t.durationMs).put("thumbnail", t.thumbnail.orNull()).put("album", t.album.orNull())
         .put("artistId", t.artistId.orNull()).put("albumId", t.albumId.orNull())
         .put("year", t.year).put("genre", t.genre.orNull()).put("trackNumber", t.trackNumber)
-        .put("explicit", t.explicit)
+        .put("explicit", t.explicit).put("isrc", t.isrc.orNull())
 
     fun track(o: JSONObject) = NetTrack(
         uri = o.getString("uri"),
@@ -85,6 +95,7 @@ internal object NetworkWire {
         genre = o.text("genre"),
         trackNumber = o.optInt("trackNumber"),
         explicit = o.optBoolean("explicit"),
+        isrc = o.text("isrc"),
     )
 
     fun tracks(a: JSONArray) = (0 until a.length()).map { track(a.getJSONObject(it)) }
@@ -144,6 +155,7 @@ internal object NetworkWire {
         .put("loudnessLufs", s.loudnessLufs?.toDouble().let { it ?: JSONObject.NULL })
         .put("format", s.format.name.lowercase())
         .put("cache", s.cache.name.lowercase())
+        .put("preview", s.preview)
 
     fun stream(o: JSONObject) = NetStream(
         uri = o.getString("uri"),
@@ -156,6 +168,7 @@ internal object NetworkWire {
         format = format(o.optString("format", "file")) ?: throw IOException("stream form ${o.optString("format")} unknown"),
         // A rule this side does not know yet is read as the strictest one it does.
         cache = NetStream.Cache.entries.firstOrNull { it.name.equals(o.optString("cache", "keep"), ignoreCase = true) } ?: NetStream.Cache.NONE,
+        preview = o.optBoolean("preview", false),
     )
 
     /** Null for a form this side does not know yet. */

@@ -61,7 +61,10 @@ abstract class NetworkSourceProvider : ContentProvider() {
         } catch (e: Exception) {
             // Thrown across the boundary it would reach the app as a bare RuntimeException, or
             // not at all; as text it becomes the IOException the app's callers already handle.
-            out.putString(NetworkWire.KEY_ERROR, "${e.javaClass.simpleName}: ${e.message}")
+            if (e is NetUnavailable) {
+                out.putString(NetworkWire.KEY_REASON, e.reason.name)
+                out.putString(NetworkWire.KEY_ERROR, e.message)
+            } else out.putString(NetworkWire.KEY_ERROR, "${e.javaClass.simpleName}: ${e.message}")
         }
         pipe?.close()
         return out

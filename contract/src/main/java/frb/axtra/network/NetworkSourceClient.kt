@@ -91,6 +91,13 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         }
     }
 
+    override suspend fun find(song: NetTrack): List<NetTrack>? {
+        if (info.sdkVersionCode < FIND_SINCE) return null
+        return call(NetworkWire.FIND, JSONObject().put("song", NetworkWire.track(song)), SHORT_MS) { v ->
+            (v as? JSONArray)?.let { NetworkWire.tracks(it).take(MAX_FOUND).mapNotNull(::checked) }
+        }
+    }
+
     override suspend fun exportSettings(): String? {
         if (info.sdkVersionCode < SETTINGS_SINCE) return null
         return call(NetworkWire.EXPORT_SETTINGS, JSONObject(), SHORT_MS) { v ->
@@ -115,6 +122,7 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         artistId = t.artistId?.takeIf { it.length <= MAX_TEXT }, albumId = t.albumId?.takeIf { it.length <= MAX_TEXT },
         year = t.year.takeIf { it in 1000..9999 } ?: 0, genre = t.genre?.take(MAX_TEXT),
         trackNumber = t.trackNumber.takeIf { it in 1..9999 } ?: 0,
+        isrc = NetworkWire.isrc(t.isrc),
     )
 
     /**
@@ -194,7 +202,14 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
                 // The plugin holds its own copy: once it closes that, the pipe's read ends.
                 write.close()
             } ?: throw IOException("${info.label} answered nothing")
-            out.getString(NetworkWire.KEY_ERROR)?.let { throw IOException("${info.label}: ${it.take(MAX_TEXT)}") }
+            out.getString(NetworkWire.KEY_ERROR)?.let { message ->
+                val text = "${info.label}: ${message.take(MAX_TEXT)}"
+                // A reason this app does not know yet reads as OTHER, still unavailable.
+                out.getString(NetworkWire.KEY_REASON)?.let { r ->
+                    throw NetUnavailable(runCatching { NetUnavailable.Reason.valueOf(r) }.getOrDefault(NetUnavailable.Reason.OTHER), text)
+                }
+                throw IOException(text)
+            }
             val result = if (out.getBoolean(NetworkWire.KEY_PIPED)) readPipe(read)
                 else out.getString(NetworkWire.KEY_RESULT) ?: throw IOException("${info.label} answered nothing")
             return JSONObject(result).opt("v").takeUnless { it == JSONObject.NULL }
@@ -227,6 +242,12 @@ class NetworkSourceClient(context: Context, val info: NetSourceInfo) : NetworkSo
         const val VIDEO_SINCE = 20
         /** Of the release that added [NetworkSource.exportSettings] and [NetworkSource.importSettings]. */
         const val SETTINGS_SINCE = 20
+
+        /** [NetworkSdk.VERSION_CODE] of the release that added [NetworkSource.find]. */
+        const val FIND_SINCE = 30
+
+        /** Enough to choose among: one recording seldom has more versions in a service. */
+        const val MAX_FOUND = 20
         /** Characters of a plugin's settings ([NetworkSource.exportSettings]). */
         const val MAX_SETTINGS = 64 shl 10
         const val LIST_MS = 30_000L

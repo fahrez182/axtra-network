@@ -1,6 +1,6 @@
 # Writing a network source plugin for Axtra MP
 
-> SDK 0.2.0 (versionCode 20). While the SDK is 0.x its Kotlin API may still change between minor
+> SDK 0.3.0 (versionCode 30). While the SDK is 0.x its Kotlin API may still change between minor
 > versions (rebuild against the new one); the wire changes only by the rules under "Versions,
 > without writing one", so a plugin already installed keeps working.
 
@@ -51,8 +51,8 @@ likes, skips or plays counted.
 
 1. Create an Android application module (minSdk 28) and add the SDK from JitPack:
    `maven("https://jitpack.io")` among your repositories, then
-   `implementation("com.github.fahrez182:axtra-network:0.2.0")` (in Groovy:
-   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:0.2.0'`).
+   `implementation("com.github.fahrez182:axtra-network:0.3.0")` (in Groovy:
+   `maven { url 'https://jitpack.io' }` and `implementation 'com.github.fahrez182:axtra-network:0.3.0'`).
 2. Implement `NetworkSource` (Kotlin, with `suspend` calls) or `BlockingNetworkSource` (Java,
    or any code that blocks; see [In Java](#in-java)).
 3. Subclass `NetworkSourceProvider` and declare it in the manifest.
@@ -152,6 +152,7 @@ Read by Axtra without starting the plugin.
 | `frb.axtra.network.kinds` | no | What search can be narrowed to: any of `SONGS,ARTISTS,ALBUMS,PLAYLISTS`. |
 | `frb.axtra.network.artwork` | no | An `https` cover URL template with `{id}`, for kept songs that have no picture of their own. |
 | `frb.axtra.network.web.{song,album,artist,playlist}` | no | `https` page templates with `{id}`, for "open on the web". |
+| `frb.axtra.network.audio` | no | `full` (default), `preview` or `none`: what your songs play as. See [Working together](#working-together). |
 
 The provider's `android:label` is the name the listener sees (at most 60 characters are shown).
 
@@ -188,6 +189,7 @@ writes both into every APK built with it, the app's and yours (`frb.axtra.networ
 |---|---|---|
 | 10 | 0.1.0 | Everything in this guide except below |
 | 20 | 0.2.0 | `video(uri, maxHeight)` and `NetVideo`: a song's music video; `NetStream.cache`: whether a song may be kept; `exportSettings()` and `importSettings()`: your settings in the listener's configuration; `AxtraLibrary`: the Library and playlists, as far as the listener lets you |
+| 30 | 0.3.0 | Working together: `NetTrack.isrc`, `find(song)`, `NetStream.preview`, `NetUnavailable`, manifest `audio` |
 
 Rules the SDK keeps, so a plugin and an app of any two versions work together:
 
@@ -409,7 +411,6 @@ the listener's own songs and other sources' offers, taken in turns. Your shelves
 your order and your mood labels are not asked for, and Axtra tells you nothing back about what
 was kept. An empty list is fine; so is not writing it at all.
 
-
 ### Calls
 
 | Call | Answer | Notes |
@@ -480,6 +481,33 @@ locked, with a line saying your plugin does not allow keeping. Axtra's own reade
 (waveform, loudness, a shared clip) keep one working copy, of the newest such song alone, gone
 when the app starts again. A video's stream (`NetVideo.stream`) follows the same field. Set at a
 stream, the rule holds for the plugin from then: once `NONE` comes, what was kept of yours goes.
+
+A service that gives only a sample of each song (thirty seconds, say) says so with
+`preview = true`. Axtra then looks for the same song in the listener's other approved sources, by
+title, artist and length, and plays the whole song from there; the song stays one in the Library
+with both sources, and the listener can split them if the match is wrong. Only when no other
+source has it does the sample play. Leave it `false` for a full song, even a short one.
+
+### Working together
+
+A listener may have a source of samples (a service giving 30 seconds), a catalog with no sound,
+and a source of whole songs. Axtra joins them: a song one cannot play whole plays from another
+that has it, as one Library song. Plugins never talk to each other; Axtra asks, checks and
+chooses, and the listener decides which plugins may help and in what order. A plugin learns
+another's song only once the listener lets it help (or lets it read the Library).
+
+- **Say what you play.** `frb.axtra.network.audio` is `preview` for samples, `none` for no sound.
+  Axtra then fills your kept songs in from other sources before they are played.
+- **Mark each sample.** `NetStream(..., preview = true)`, where the stream holds only part of the
+  song.
+- **Say why you refuse.** `throw NetUnavailable(NetUnavailable.Reason.REGION, "Not in your country")`
+  from `stream`: the song plays from elsewhere, and the listener reads the reason. A plain exception
+  stays an error.
+- **Give the ISRC** in `NetTrack.isrc` when your service has it: the same recording is then found
+  for certain.
+- **Answer `find(song)`** if your service can look a song up better than its search (by ISRC, say).
+  Axtra checks your answer as it checks a search, so a wrong song never plays.
+
 
 ### Pictures
 
@@ -591,8 +619,11 @@ outside, it must be `https`.
 
 ## Testing
 
-- Build and install `sample/` (`./gradlew :sample:installDebug` in this repository) beside
+- Build and install `sample/` (`./gradlew :sample:installWholeDebug` in this repository) beside
   Axtra MP to see the host's side with a plugin known to work: approval, its sheet, its folder.
+  `:sample:installClipDebug` adds a second plugin beside it, samples only (`clip:`), to see two
+  [work together](#working-together): its First and Second share an ISRC with the whole one's, its
+  Fourth is its own, and its Fifth is refused (`NetUnavailable`, `REGION`).
   Each part of the contract has a case in it, reached by a search in its folder, by its URI, or by the call itself:
 
   | Case | What it shows |

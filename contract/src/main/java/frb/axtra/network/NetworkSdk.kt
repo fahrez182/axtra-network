@@ -17,10 +17,10 @@ object NetworkSdk {
      * is 123. Written into every APK built with this SDK (its manifest); SdkVersionTest keeps the
      * three in step.
      */
-    const val VERSION_CODE = 20
+    const val VERSION_CODE = 30
 
     /** For people: the release this is. */
-    const val VERSION_NAME = "0.2.0"
+    const val VERSION_NAME = "0.3.0"
 }
 
 /**

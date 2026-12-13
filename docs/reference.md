@@ -1,6 +1,6 @@
 # API reference
 
-SDK 0.2.0 (versionCode 20), package `frb.axtra.network`. Every public type a plugin uses. All of
+SDK 0.3.0 (versionCode 30), package `frb.axtra.network`. Every public type a plugin uses. All of
 it is version code 10 unless marked with the version code it came in (`video` and `NetVideo`: 20). How to put them together is in the [guide](plugin-guide.md); what
 goes wrong and why, in [Troubleshooting](troubleshooting.md).
 
@@ -32,6 +32,7 @@ The service, as Axtra asks it. Every call suspends and may throw; see [Errors](#
 | `suspend fun link(text: String): NetLink?` | `null`: not a link of yours | 15 s |
 | `suspend fun lyrics(uri: String): NetLyrics?` | Default `null` | 15 s; shown if within 5 s |
 | `suspend fun video(uri: String, maxHeight: Int): NetVideo?` | Default `null`, since 0.2.0 | 30 s |
+| `suspend fun find(song: NetTrack): List<NetTrack>?` | Your songs that are another source's `song`, best first; default `null` (searched by words), since 0.3.0 | 15 s |
 | `suspend fun feed(): List<NetTrack>` | Default empty | 30 s |
 | `suspend fun exportSettings(): String?` | Your own settings, at most 64 KB; default `null`, since 0.2.0. Never a sign-in | 15 s |
 | `suspend fun importSettings(settings: String)` | What `exportSettings` gave, back; default does nothing, since 0.2.0 | 15 s |
@@ -78,6 +79,7 @@ arguments at the end.
 | `genre` | `String?` | |
 | `trackNumber` | `Int` | From 1; `0`: unknown. |
 | `explicit` | `Boolean` | A mark beside the song; nothing is hidden. |
+| `isrc` | `String?` | The recording's ISRC (`CCXXXYYNNNNN`); hyphens and case are put right, anything else dropped. Since 0.3.0. |
 
 `val id: String`: the id part of `uri`.
 
@@ -123,6 +125,7 @@ What `link(text)` found. `sealed interface NetLink`:
 | `loudnessLufs` | `Float?` | EBU R 128 integrated loudness; outside -70…0 it is ignored. |
 | `format` | `Format` | `FILE` (default), `HLS` or `DASH`. |
 | `cache` | `Cache` | `KEEP` (default): kept on the phone and played offline. `NONE`: never kept. Since 0.2.0. |
+| `preview` | `Boolean` | `true`: `uri` is only a sample of the song. Axtra plays the whole song from another source when one has it. Since 0.3.0. |
 
 ### `NetLyrics`
 
@@ -161,8 +164,8 @@ Wraps a blocking source for `createSource()`.
 
 | | |
 |---|---|
-| `const val VERSION_CODE: Int` | The name as a number, major × 100 + minor × 10 + patch: `20` in 0.2.0. |
-| `const val VERSION_NAME: String` | `"0.2.0"` |
+| `const val VERSION_CODE: Int` | The name as a number, major × 100 + minor × 10 + patch: `30` in 0.3.0. |
+| `const val VERSION_NAME: String` | `"0.3.0"` |
 
 Both are written into your APK by the SDK's manifest; you write neither.
 
@@ -233,6 +236,7 @@ from a worker thread. Since 0.2.0.
 | `frb.axtra.network.artwork` | provider | `https` cover template with `{id}`. |
 | `frb.axtra.network.web.{song,album,artist,playlist}` | provider | `https` page templates with `{id}`. |
 | `frb.axtra.network.minVersionCode` | provider | The app's version code you cannot work without. Default 1. |
+| `frb.axtra.network.audio` | provider | `full` (default), `preview` or `none`: what your songs play as. Since 0.3.0. |
 | `frb.axtra.network.versionCode`, `.versionName` | application | Written by the SDK. |
 
 ## Errors
@@ -251,6 +255,13 @@ Server")`). Axtra adds its own when the call itself fails:
 | "… gave no web address to play" | `stream` gave a `uri` outside `https` and the home network. |
 | "… is not installed" | It was removed while the call waited. |
 | "This source does not answer …" | Your `admits` said no. |
+
+### `NetUnavailable`
+
+Thrown by `stream` when a song cannot be played now for a reason the app can act on: it plays the
+song from another of the listener's sources and says why. `reason`: `REGION` (not offered where
+the listener is), `REMOVED`, `SIGN_IN`, `PLAN`, `BUSY` (refusing for now), `OTHER`; a reason a later
+SDK adds reads as `OTHER`. Since 0.3.0.
 
 Past a limit nothing fails: text is cut to its length, rows past the count are dropped, songs of
 another scheme and pictures that are not `https` are left out, and the rest is shown.

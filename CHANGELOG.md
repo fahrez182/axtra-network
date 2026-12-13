@@ -6,6 +6,36 @@ optional on both sides, so a plugin and an app of any two versions keep working 
 without what the other lacks; only a plugin's own `minVersionCode` can make it need a newer app.
 While the SDK is 0.x its Kotlin API may still change between minor versions.
 
+## 0.3.0 (versionCode 30)
+
+Plugins that work together, the app between them: a song one plugin cannot play whole plays from
+another the listener lets help, and the listener reads why. No plugin learns of another; every
+addition is optional, and plugins and apps of 0.2.x go on as before.
+
+### A song (`NetTrack`)
+- `isrc`: the recording's ISRC, when the service knows it. The same recording in another source is
+  then found for certain, however each words its title. Anything not shaped as an ISRC is dropped.
+
+### Calls
+- `find(song)`: your songs that are `song`, a song of another source, best first, as your service
+  can tell (its ISRC, an exact lookup). Null by default: the app searches you by words. The app
+  checks every answer itself, and searches by words when none holds.
+
+### A stream (`NetStream`)
+- `preview`: the stream is only a sample of the song. The app plays the whole song from another
+  source that has it, joined to the same Library song; the sample plays only when none has it.
+  `false` by default; an older app plays the sample.
+
+### Refusing a song (`NetUnavailable`)
+- Thrown by `stream` with a `Reason` (`REGION`, `REMOVED`, `SIGN_IN`, `PLAN`, `BUSY`, `OTHER`): the
+  app plays the song from another source and tells the listener why. Any other exception stays an
+  error, as before.
+
+### Manifest
+- `frb.axtra.network.audio`: `full` (the default), `preview` (samples only) or `none` (a catalog of
+  no sound). The app fills in such a source's kept songs from others before they are played, and
+  never asks a `none` source for a stream.
+
 ## 0.2.0 (versionCode 20)
 
 ### Calls

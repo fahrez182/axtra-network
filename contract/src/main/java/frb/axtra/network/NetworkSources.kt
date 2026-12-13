@@ -247,6 +247,8 @@ class NetworkSources(context: Context) {
             sdkVersionCode = versionCode,
             sdkVersionName = app?.getString(VERSION_NAME)?.take(20) .orEmpty(),
             minSdkVersionCode = meta.getInt(MIN_VERSION_CODE, 1).coerceAtLeast(1),
+            // An unknown word reads as whole songs: the app then asks for a stream, as before.
+            audio = meta.getString("$META.audio")?.let { a -> NetAudio.entries.firstOrNull { it.name.equals(a.trim(), true) } } ?: NetAudio.FULL,
         )
     }
 

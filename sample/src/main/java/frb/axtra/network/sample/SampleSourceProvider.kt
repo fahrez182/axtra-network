@@ -8,6 +8,7 @@ import frb.axtra.network.NetLyrics
 import frb.axtra.network.NetResult
 import frb.axtra.network.NetStream
 import frb.axtra.network.NetTrack
+import frb.axtra.network.NetUnavailable
 import frb.axtra.network.NetUris
 import frb.axtra.network.NetVideo
 import frb.axtra.network.NetworkCaller
@@ -17,7 +18,8 @@ import kotlinx.coroutines.delay
 import java.io.IOException
 
 class SampleSourceProvider : NetworkSourceProvider() {
-    override fun createSource(): NetworkSource = SampleSource(SampleSettings(context!!))
+    override fun createSource(): NetworkSource =
+        if (BuildConfig.CLIP) ClipSource() else SampleSource(SampleSettings(context!!))
 }
 
 /**
@@ -42,6 +44,7 @@ private class SampleSource(private val settings: SampleSettings) : NetworkSource
     private fun song(id: String, title: String, number: Int = 0) = NetTrack(
         NetUris.of(SCHEME, id), title, "Sample Artist", 180_000, "https://example.com/cover/$id.jpg",
         album = "Sample Album", artistId = ARTIST, albumId = ALBUM, year = 2024, genre = "Sample", trackNumber = number,
+        isrc = ISRCS[id],
     )
 
     // Third is marked explicit, to see the mark.
@@ -95,6 +98,12 @@ private class SampleSource(private val settings: SampleSettings) : NetworkSource
         ?: NetUris.idOf(uri)?.takeIf { it.startsWith("once@") }?.let { song(it, "Never kept") }
         ?: songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
     override suspend fun similar(uri: String) = songs.filterNot { it.uri == uri }
+
+    // By the recording's code where the other source gives one, else by title and length.
+    override suspend fun find(song: NetTrack): List<NetTrack> = songs.filter { mine ->
+        if (song.isrc != null) mine.isrc == song.isrc
+        else mine.title.equals(song.title, ignoreCase = true) && kotlin.math.abs(mine.durationMs - song.durationMs) <= 3_000
+    }
 
     override suspend fun stream(uri: String): NetStream {
         val id = NetUris.idOf(uri).orEmpty()
@@ -151,5 +160,50 @@ private class SampleSource(private val settings: SampleSettings) : NetworkSource
         const val SCHEME = "sample"
         const val ARTIST = "a1"
         const val ALBUM = "b1"
+
+        /** The recordings both sample plugins share, as two services know one song by. */
+        val ISRCS = mapOf("1" to "XXSMP2400001", "2" to "XXSMP2400002", "3" to "XXSMP2400003")
+    }
+}
+
+/**
+ * The `clip` flavor: samples only, as a service of previews is. First and Second are songs of
+ * [SampleSource] (the same ISRC, other ids), so the app plays them whole from it; Fourth is this
+ * source's alone and plays as its sample; Fifth is not offered here (a region's lock).
+ */
+private class ClipSource : NetworkSource {
+
+    private fun clip(id: String, title: String, isrc: String?) = NetTrack(
+        NetUris.of(SCHEME, id), title, "Sample Artist", 180_000, "https://example.com/cover/clip-$id.jpg",
+        album = "Sample Album", isrc = isrc,
+    )
+
+    private val songs = listOf(
+        clip("c1", "First", SampleSource.ISRCS["1"]),
+        clip("c2", "Second", SampleSource.ISRCS["2"]),
+        clip("c4", "Fourth", null),
+        clip("c5", "Fifth", null),
+    )
+
+    override suspend fun search(query: String, kind: NetKind): List<NetResult> = when (kind) {
+        NetKind.PLAYLISTS -> listOf(NetResult.Playlist("p1", "Clip playlist", "4 songs", null))
+        else -> songs.filter { query.isBlank() || it.title.contains(query, ignoreCase = true) }.map(NetResult::Song)
+    }
+
+    override suspend fun playlist(id: String) = NetList(id, "Clip playlist", "Sample Artist", songs)
+    override suspend fun album(id: String): NetList = throw IOException("no album $id")
+    override suspend fun artist(id: String): NetArtist = throw IOException("no artist $id")
+    override suspend fun song(uri: String) = songs.firstOrNull { it.uri == uri } ?: throw IOException("no song $uri")
+    override suspend fun similar(uri: String) = emptyList<NetTrack>()
+    override suspend fun link(text: String): NetLink? = null
+
+    override suspend fun stream(uri: String): NetStream {
+        val id = NetUris.idOf(uri).orEmpty()
+        if (id == "c5") throw NetUnavailable(NetUnavailable.Reason.REGION, "Fifth is not offered where you are")
+        return NetStream("https://example.com/clip/$id.mp3", "audio/mpeg", 96_000, 0, 3600, cache = NetStream.Cache.NONE, preview = true)
+    }
+
+    companion object {
+        const val SCHEME = "clip"
     }
 }

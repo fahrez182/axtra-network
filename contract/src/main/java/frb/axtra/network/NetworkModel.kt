@@ -46,6 +46,11 @@ data class NetTrack @JvmOverloads constructor(
     val genre: String? = null,
     val trackNumber: Int = 0,
     val explicit: Boolean = false,
+    /**
+     * The recording's ISRC ("USUM71703861"), when the service knows it: the same recording in
+     * another source is then found for certain. Anything not shaped as one is dropped. Since SDK 0.3.0.
+     */
+    val isrc: String? = null,
 ) {
     /** The source's own id: the Library's `sourceKey`. */
     val id: String get() = NetUris.idOf(uri) ?: uri
@@ -115,6 +120,9 @@ sealed interface NetLink {
  *   three.
  * @param cache whether the app may keep the bytes on the phone, so the song plays again offline.
  *   Since SDK 0.2.0; an older plugin's streams are kept.
+ * @param preview whether [uri] holds only part of the song, a service's sample (30 seconds and
+ *   the like). The app then looks for the whole song in its listener's other sources and plays
+ *   that instead, the sample only when none has it. Since SDK 0.3.0; an older app plays the sample.
  */
 data class NetStream @JvmOverloads constructor(
     val uri: String,
@@ -126,6 +134,7 @@ data class NetStream @JvmOverloads constructor(
     val loudnessLufs: Float? = null,
     val format: Format = Format.FILE,
     val cache: Cache = Cache.KEEP,
+    val preview: Boolean = false,
 ) {
     /**
      * Whether a stream may stay on the phone. The service's terms are the plugin's to keep: the
@@ -210,10 +219,58 @@ data class NetSourceInfo @JvmOverloads constructor(
     val sdkVersionName: String = "",
     /** The SDK version code it needs of the app; 1 unless it says otherwise. */
     val minSdkVersionCode: Int = 1,
+    /** What its songs play as ([NetAudio], manifest `frb.axtra.network.audio`); whole unless it says otherwise. Since SDK 0.3.0. */
+    val audio: NetAudio = NetAudio.FULL,
 ) {
     fun artworkFor(uri: String): String? = artwork?.let { t -> NetUris.idOf(uri)?.let { t.replace("{id}", it) } }
 
     fun webFor(what: String, id: String): String? = web[what]?.replace("{id}", id)
+}
+
+/**
+ * What a source's songs play as, said in its manifest so the app knows before asking for a stream.
+ * A source of samples or of no audio at all has its songs played whole from the listener's other
+ * sources where they have them. Since SDK 0.3.0.
+ */
+enum class NetAudio {
+    /** Whole songs (the default). */
+    FULL,
+
+    /** Samples only (30 seconds and the like), as [NetStream.preview] marks each. */
+    PREVIEW,
+
+    /** No audio: a catalog of songs, lists and their facts. Its [NetworkSource.stream] is not asked. */
+    NONE,
+}
+
+/**
+ * Why a song cannot be played now: thrown by [NetworkSource.stream] so the app can play it from
+ * another of the listener's sources and say why. Any other exception reads as [Reason.OTHER].
+ * Since SDK 0.3.0.
+ */
+class NetUnavailable @JvmOverloads constructor(
+    val reason: Reason,
+    message: String? = null,
+) : java.io.IOException(message ?: reason.name) {
+    enum class Reason {
+        /** Not offered where the listener is. */
+        REGION,
+
+        /** Gone from the service. */
+        REMOVED,
+
+        /** Needs the listener signed in, or signed in again. */
+        SIGN_IN,
+
+        /** Needs a plan the listener does not have. */
+        PLAN,
+
+        /** The service refuses for now (too many requests, down); worth asking again later. */
+        BUSY,
+
+        /** Anything else, and a reason a later SDK adds. */
+        OTHER,
+    }
 }
 
 /**
@@ -245,6 +302,14 @@ interface NetworkSource {
      * or a fan's upload is no answer, since the app shows it unasked. Since SDK 0.2.0.
      */
     suspend fun video(uri: String, maxHeight: Int): NetVideo? = null
+
+    /**
+     * Your songs that are [song], a song of another source: the same recording, best first, as
+     * your service can tell (its ISRC, an exact lookup). Empty: you have none of it. Null (the
+     * default): not answered, and the app searches you by its words instead. The app checks each
+     * answer itself before it plays one. Since SDK 0.3.0.
+     */
+    suspend fun find(song: NetTrack): List<NetTrack>? = null
 
     /**
      * Songs the service would offer this listener now (its home page, flattened), for an app with

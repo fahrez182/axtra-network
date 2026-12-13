@@ -4,7 +4,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_sample"
-        android:label="Sample source">
+        android:label="${label}">
 
         <!-- Optional: its own screen, with no launcher icon. The app that lists the plugin opens
              it by this action; a plugin may have a launcher icon instead, both, or neither. -->
@@ -24,13 +24,14 @@
             android:name=".SampleSourceProvider"
             android:authorities="${applicationId}.source"
             android:exported="true"
-            android:label="Sample source">
+            android:label="${label}">
             <intent-filter>
                 <action android:name="frb.axtra.network.action.SOURCE" />
             </intent-filter>
-            <meta-data android:name="frb.axtra.network.id" android:value="sample" />
+            <meta-data android:name="frb.axtra.network.id" android:value="${sourceId}" />
             <!-- What every song of this source carries: keep it once songs are kept anywhere. -->
-            <meta-data android:name="frb.axtra.network.scheme" android:value="sample" />
+            <meta-data android:name="frb.axtra.network.scheme" android:value="${scheme}" />
+            <meta-data android:name="frb.axtra.network.audio" android:value="${audio}" />
             <meta-data android:name="frb.axtra.network.kinds" android:value="SONGS,PLAYLISTS" />
             <meta-data android:name="frb.axtra.network.artwork" android:value="https://example.com/cover/{id}.jpg" />
             <meta-data android:name="frb.axtra.network.web.song" android:value="https://example.com/song/{id}" />
