@@ -310,7 +310,7 @@ your APK, never from what the plugin says of itself:
 - **Asking to approve**: your name and icon, package name and version, what the plugin will see
   (searches in it, songs played from it, and the Library only as far as the listener chooses there), and
   that it is made by others, not Axtra. If your scheme is already served by another plugin, the
-  sheet says yours takes its place.
+  sheet says the two are alike: both may be approved, and the listener chooses whose turn it is.
 - **About the publisher**: the name in your signing certificate (with a note that nobody checks
   it), where the APK was installed from (a store, a browser, a computer), when it came to the
   phone, and your certificate's fingerprint, "the same as when approved" or, after a change, both.
@@ -546,7 +546,8 @@ signing certificate**. Consequences:
   off and the listener is asked again, shown both fingerprints.
 - Rotating your key with APK Signature Scheme v3 keeps the approval: Axtra accepts any
   certificate in the rotation history.
-- Two plugins may not serve one scheme: approving one takes over the other's songs.
+- Two plugins may serve one scheme, approved together; only one plays its songs at a time, the
+  one the listener chooses. Approving yours never takes over the other's songs by itself.
 
 ### Answering only some apps (optional)
 

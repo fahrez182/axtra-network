@@ -74,7 +74,10 @@ class NetworkSources(context: Context) {
 
     private val _installed = MutableStateFlow<List<NetworkSourceClient>>(emptyList())
 
-    /** The approved sources, one per scheme: the only ones the app calls. */
+    /**
+     * The approved sources, one per scheme: the only ones the app calls. Of plugins approved for
+     * one scheme, the one [prefer]red plays its songs; the others wait their turn ([turnsFor]).
+     */
     val installed: StateFlow<List<NetworkSourceClient>> = _installed.asStateFlow()
 
     init {
@@ -118,19 +121,40 @@ class NetworkSources(context: Context) {
     fun sharesLocalTitles(info: NetSourceInfo) = libraryAccess(info.packageName) != LibraryAccess.NONE
 
     /**
-     * Lets [plugin] work, bound to the certificate it is signed with now. Another approved plugin
-     * of the same scheme gives way: one scheme, one source, so a kept song has one place to play from.
+     * Lets [plugin] work, bound to the certificate it is signed with now. Approval is a gate only:
+     * another approved plugin of the same scheme keeps its approval and its turn; this one plays
+     * that scheme's songs once [prefer]red, or when it is the only one approved.
      */
     fun approve(plugin: NetPlugin, libraryAccess: LibraryAccess) {
         if (plugin.approval == NetApproval.NEEDS_NEWER_APP) return
         val edit = prefs.edit()
-        _plugins.value.filter { it.info.scheme == plugin.info.scheme && it.info.packageName != plugin.info.packageName }
-            .forEach { edit.remove(SIGNER + it.info.packageName) }
+        // The one already playing this scheme keeps playing: a new plugin never takes over by itself.
+        val playing = _installed.value.firstOrNull { it.info.scheme == plugin.info.scheme && it.info.packageName != plugin.info.packageName }
+        if (playing != null && prefs.getString(PREFERRED + plugin.info.scheme, null) == null) {
+            edit.putString(PREFERRED + plugin.info.scheme, playing.info.packageName)
+        }
         edit.putString(SIGNER + plugin.info.packageName, plugin.signer)
             .putString(LIBRARY + plugin.info.packageName, libraryAccess.name)
             .remove(TITLES + plugin.info.packageName)
             .apply()
         refresh()
+    }
+
+    /**
+     * Gives [packageName] its scheme's turn: its songs, kept ones too, play through it from now on.
+     * The others of that scheme stay approved.
+     */
+    fun prefer(packageName: String) {
+        val scheme = _plugins.value.firstOrNull { it.info.packageName == packageName }?.info?.scheme ?: return
+        prefs.edit().putString(PREFERRED + scheme, packageName).apply()
+        refresh()
+    }
+
+    /** The approved plugins of [scheme], the one whose turn it is first. */
+    fun turnsFor(scheme: String): List<NetPlugin> {
+        val preferred = prefs.getString(PREFERRED + scheme, null)
+        return _plugins.value.filter { it.info.scheme == scheme && it.approval == NetApproval.APPROVED }
+            .sortedByDescending { it.info.packageName == preferred }
     }
 
     /** Stops [packageName] working until approved again. */
@@ -178,6 +202,7 @@ class NetworkSources(context: Context) {
             .mapNotNull { judge(pm, it) }
         _plugins.value = found
         _installed.value = found.filter { it.approval == NetApproval.APPROVED }
+            .sortedByDescending { prefs.getString(PREFERRED + it.info.scheme, null) == it.info.packageName }
             .distinctBy { it.info.scheme }
             .map { p -> _installed.value.firstOrNull { it.info == p.info } ?: NetworkSourceClient(appContext, p.info) }
     }
@@ -280,6 +305,8 @@ class NetworkSources(context: Context) {
         private const val SIGNER = "signer."
         private const val TITLES = "titles."
         private const val LIBRARY = "library."
+        /** The package whose turn it is for a scheme ([prefer]). */
+        private const val PREFERRED = "preferred."
         private val SCHEME = Regex("[a-z][a-z0-9+.-]{1,31}")
 
         // Schemes the app reads as its own: a plugin claiming one would take over local songs or links.

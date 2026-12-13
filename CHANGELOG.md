@@ -12,6 +12,12 @@ Plugins that work together, the app between them: a song one plugin cannot play 
 another the listener lets help, and the listener reads why. No plugin learns of another; every
 addition is optional, and plugins and apps of 0.2.x go on as before.
 
+### Plugins of one scheme
+- Approval is a gate only. Two plugins of one scheme may now be approved together, and approving
+  one no longer revokes the other: `NetworkSources.prefer(packageName)` gives one the scheme's
+  turn (its songs, kept ones too, play through it), `turnsFor(scheme)` lists them, the one whose
+  turn it is first. A newly approved plugin waits while another already plays its scheme.
+
 ### A song (`NetTrack`)
 - `isrc`: the recording's ISRC, when the service knows it. The same recording in another source is
   then found for certain, however each words its title. Anything not shaped as an ISRC is dropped.
