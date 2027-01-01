@@ -26,10 +26,10 @@ class SampleSourceProvider : NetworkSourceProvider() {
 
 private class MuzoSource(private val settings: SampleSettings) : NetworkSource {
 
-    // Mengambil API key dari pengaturan plugin (field "server" bawaan SampleSettings)
+    // Get API key from plugin settings (SampleSettings default "server" field)
     private fun baseUrl(): String {
         val key = settings.server?.trim().orEmpty()
-        if (key.isEmpty()) throw IOException("Masukkan API key Muzo (muzo_live_...) di pengaturan plugin dulu")
+        if (key.isEmpty()) throw IOException("Enter Muzo API key (muzo_live_...) in plugin settings first")
         return if (key.startsWith("http")) key.removeSuffix("/manifest.json").removeSuffix("/")
         else "https://data.kouzu.in/addon/$key"
     }
@@ -84,35 +84,35 @@ private class MuzoSource(private val settings: SampleSettings) : NetworkSource {
     }
 
     override suspend fun stream(uri: String): NetStream {
-        val id = NetUris.idOf(uri) ?: throw IOException("ID lagu tidak valid")
+        val id = NetUris.idOf(uri) ?: throw IOException("Invalid song ID")
         val body = httpGet("${baseUrl()}/stream?id=$id")
         val json = JSONObject(body)
         if (json.has("error")) {
             throw IOException(json.getString("error"))
         }
         val streamUrl = json.optString("url").takeIf { it.isNotBlank() }
-            ?: throw IOException("URL stream FLAC tidak ditemukan")
+            ?: throw IOException("FLAC stream URL not found")
 
         val format = json.optString("format", "flac").lowercase()
         val mime = if (format == "flac") "audio/flac" else "audio/mpeg"
 
         return NetStream(
-            url = streamUrl,
-            mimeType = mime,
-            bitrate = 0,
-            lengthBytes = 0,
-            expiresInSeconds = 3600
+            streamUrl,
+            mime,
+            0,
+            0,
+            3600
         )
     }
 
     override suspend fun song(uri: String): NetTrack {
-        val id = NetUris.idOf(uri) ?: throw IOException("ID lagu tidak valid")
+        val id = NetUris.idOf(uri) ?: throw IOException("Invalid song ID")
         return NetTrack(uri, id, null, 0L, null)
     }
 
-    override suspend fun playlist(id: String): NetList = throw IOException("Playlist belum didukung Muzo")
-    override suspend fun album(id: String): NetList = throw IOException("Album belum didukung Muzo")
-    override suspend fun artist(id: String): NetArtist = throw IOException("Artist belum didukung Muzo")
+    override suspend fun playlist(id: String): NetList = throw IOException("Playlists are not yet supported by Muzo")
+    override suspend fun album(id: String): NetList = throw IOException("Album not yet supported by Muzo")
+    override suspend fun artist(id: String): NetArtist = throw IOException("Artist not yet supported by Muzo")
     override suspend fun similar(uri: String): List<NetTrack> = emptyList()
     override suspend fun lyrics(uri: String): NetLyrics? = null
     override suspend fun video(uri: String, maxHeight: Int): NetVideo? = null
